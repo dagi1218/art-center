@@ -2,6 +2,9 @@
 package com.artcenter.common.exception;
 
 import com.artcenter.communication.blocking.exception.UserBlockedException;
+import com.artcenter.communication.message.exception.ConversationAccessDeniedException;
+import com.artcenter.communication.message.exception.ConversationNotFoundException;
+import com.artcenter.communication.message.exception.InvalidMessageException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,13 +19,11 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Centralizes validation and runtime error mapping across all modules.
- */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(
@@ -33,6 +34,7 @@ public class GlobalExceptionHandler {
         for (FieldError err : ex.getBindingResult().getFieldErrors()) {
             fields.putIfAbsent(err.getField(), err.getDefaultMessage());
         }
+
         return ResponseEntity.badRequest().body(new ApiError(
                 Instant.now(),
                 HttpStatus.BAD_REQUEST.value(),
@@ -60,20 +62,79 @@ public class GlobalExceptionHandler {
         ));
     }
 
+    @ExceptionHandler(ConversationNotFoundException.class)
+    public ResponseEntity<ApiError> handleConversationNotFound(
+            ConversationNotFoundException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(
+                HttpStatus.NOT_FOUND,
+                "CONVERSATION_NOT_FOUND",
+                ex.getMessage(),
+                request
+        );
+    }
+
+    @ExceptionHandler(ConversationAccessDeniedException.class)
+    public ResponseEntity<ApiError> handleConversationAccessDenied(
+            ConversationAccessDeniedException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(
+                HttpStatus.FORBIDDEN,
+                "CONVERSATION_ACCESS_DENIED",
+                ex.getMessage(),
+                request
+        );
+    }
+
+    @ExceptionHandler(InvalidMessageException.class)
+    public ResponseEntity<ApiError> handleInvalidMessage(
+            InvalidMessageException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_MESSAGE",
+                ex.getMessage(),
+                request
+        );
+    }
+
+    private ResponseEntity<ApiError> buildError(
+            HttpStatus status,
+            String code,
+            String message,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(status).body(new ApiError(
+                Instant.now(),
+                status.value(),
+                status.getReasonPhrase(),
+                code,
+                message,
+                request.getRequestURI(),
+                null
+        ));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleUnexpected(
             Exception ex,
             HttpServletRequest request
     ) {
         log.error("Unhandled exception at {}", request.getRequestURI(), ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ApiError(
-                Instant.now(),
-                HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                "Internal Server Error",
-                "INTERNAL_ERROR",
-                "An unexpected error occurred.",
-                request.getRequestURI(),
-                null
-        ));
+
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
+                new ApiError(
+                        Instant.now(),
+                        HttpStatus.INTERNAL_SERVER_ERROR.value(),
+                        "Internal Server Error",
+                        "INTERNAL_ERROR",
+                        "An unexpected error occurred.",
+                        request.getRequestURI(),
+                        null
+                )
+        );
     }
 }
