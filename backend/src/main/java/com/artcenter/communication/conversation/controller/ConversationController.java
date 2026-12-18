@@ -42,7 +42,6 @@ public class ConversationController {
 
     @GetMapping
     public ResponseEntity<List<ConversationSummary>> getConversations() {
-
         UUID userId = getAuthenticatedUserId();
 
         return ResponseEntity.ok(
@@ -50,8 +49,36 @@ public class ConversationController {
         );
     }
 
-    private UUID getAuthenticatedUserId() {
+    @GetMapping("/archived")
+    public ResponseEntity<List<ConversationSummary>> getArchivedConversations() {
+        UUID userId = getAuthenticatedUserId();
 
+        return ResponseEntity.ok(
+                conversationService.getArchivedConversations(userId)
+        );
+    }
+
+    @PatchMapping("/{conversationId}/archive")
+    public ResponseEntity<Void> archiveConversation(
+            @PathVariable UUID conversationId
+    ) {
+        UUID userId = getAuthenticatedUserId();
+        conversationService.archiveConversation(userId, conversationId);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{conversationId}/unarchive")
+    public ResponseEntity<Void> unarchiveConversation(
+            @PathVariable UUID conversationId
+    ) {
+        UUID userId = getAuthenticatedUserId();
+        conversationService.unarchiveConversation(userId, conversationId);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    private UUID getAuthenticatedUserId() {
         Authentication authentication =
                 org.springframework.security.core.context.SecurityContextHolder
                         .getContext()

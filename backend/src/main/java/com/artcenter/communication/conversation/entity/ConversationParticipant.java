@@ -39,6 +39,9 @@ public class ConversationParticipant {
     @Column(name = "joined_at", nullable = false, updatable = false)
     private Instant joinedAt;
 
+    @Column(name = "archived", nullable = false)
+    private boolean archived = false;
+
     protected ConversationParticipant() {
     }
 
@@ -72,5 +75,13 @@ public class ConversationParticipant {
 
     public Instant getJoinedAt() {
         return joinedAt;
+    }
+
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public void setArchived(boolean archived) {
+        this.archived = archived;
     }
 }

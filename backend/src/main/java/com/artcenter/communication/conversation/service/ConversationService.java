@@ -88,21 +88,65 @@ public class ConversationService {
 
     @Transactional(readOnly = true)
     public List<ConversationSummary> getConversations(UUID userId) {
+        return getConversationsByArchiveStatus(userId, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConversationSummary> getArchivedConversations(UUID userId) {
+        return getConversationsByArchiveStatus(userId, true);
+    }
+
+    private List<ConversationSummary> getConversationsByArchiveStatus(
+            UUID userId,
+            boolean archived
+    ) {
 
         if (userId == null) {
             throw new IllegalArgumentException("User ID is required.");
         }
 
-        return participantRepository.findAllByUserId(userId)
+        return participantRepository
+                .findAllByUserIdAndArchived(userId, archived)
                 .stream()
-                .map(ConversationParticipant::getConversation)
-                .distinct()
                 .sorted(Comparator.comparing(
-                        Conversation::getUpdatedAt,
+                        participant -> participant.getConversation().getUpdatedAt(),
                         Comparator.nullsLast(Comparator.reverseOrder())
                 ))
-                .map(this::toSummary)
+                .map(participant -> toSummary(participant.getConversation()))
                 .toList();
+    }
+
+    @Transactional
+    public void archiveConversation(UUID userId, UUID conversationId) {
+        updateArchiveStatus(userId, conversationId, true);
+    }
+
+    @Transactional
+    public void unarchiveConversation(UUID userId, UUID conversationId) {
+        updateArchiveStatus(userId, conversationId, false);
+    }
+
+    private void updateArchiveStatus(
+            UUID userId,
+            UUID conversationId,
+            boolean archived
+    ) {
+
+        if (userId == null || conversationId == null) {
+            throw new IllegalArgumentException(
+                    "User ID and conversation ID are required."
+            );
+        }
+
+        ConversationParticipant participant =
+                participantRepository
+                        .findByConversation_IdAndUserId(conversationId, userId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Conversation not found or access denied."
+                        ));
+
+        participant.setArchived(archived);
+        participantRepository.save(participant);
     }
 
     private ConversationSummary toSummary(Conversation conversation) {

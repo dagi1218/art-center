@@ -57,7 +57,6 @@ class ConversationControllerTest {
 
     @Test
     void startConversationReturnsCreatedResponse() {
-
         ConversationSummary summary = new ConversationSummary(
                 conversationId,
                 List.of(senderId, recipientId),
@@ -85,7 +84,6 @@ class ConversationControllerTest {
 
     @Test
     void getConversationsReturnsAuthenticatedUsersConversations() {
-
         ConversationSummary summary = new ConversationSummary(
                 conversationId,
                 List.of(senderId, recipientId),
@@ -109,7 +107,6 @@ class ConversationControllerTest {
 
     @Test
     void getConversationsRejectsUnauthenticatedUser() {
-
         SecurityContextHolder.clearContext();
 
         assertThrows(
@@ -122,7 +119,6 @@ class ConversationControllerTest {
 
     @Test
     void startConversationUsesAuthenticatedUserAsSender() {
-
         when(conversationService.startConversation(
                 senderId, recipientId, null
         )).thenReturn(new ConversationSummary(
@@ -139,6 +135,53 @@ class ConversationControllerTest {
 
         verify(conversationService).startConversation(
                 senderId, recipientId, null
+        );
+    }
+
+    @Test
+    void getArchivedConversationsReturnsAuthenticatedUsersArchivedConversations() {
+        ConversationSummary summary = new ConversationSummary(
+                conversationId,
+                List.of(senderId, recipientId),
+                null,
+                null,
+                null
+        );
+
+        when(conversationService.getArchivedConversations(senderId))
+                .thenReturn(List.of(summary));
+
+        ResponseEntity<List<ConversationSummary>> response =
+                conversationController.getArchivedConversations();
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals(1, response.getBody().size());
+        assertEquals(conversationId, response.getBody().get(0).id());
+
+        verify(conversationService).getArchivedConversations(senderId);
+    }
+
+    @Test
+    void archiveConversationUsesAuthenticatedUser() {
+        ResponseEntity<Void> response =
+                conversationController.archiveConversation(conversationId);
+
+        assertEquals(204, response.getStatusCode().value());
+
+        verify(conversationService).archiveConversation(
+                senderId, conversationId
+        );
+    }
+
+    @Test
+    void unarchiveConversationUsesAuthenticatedUser() {
+        ResponseEntity<Void> response =
+                conversationController.unarchiveConversation(conversationId);
+
+        assertEquals(204, response.getStatusCode().value());
+
+        verify(conversationService).unarchiveConversation(
+                senderId, conversationId
         );
     }
 }
