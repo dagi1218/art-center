@@ -2356,7 +2356,7 @@ components:
 
     ArtistApplicationRequest:
       type: object
-      required: [displayName, primaryMedium, statement, portfolioUrls]
+      required: [displayName, primaryMedium, statement, portfolioUrls, declarationsConfirmed]
       properties:
         displayName:
           type: string
@@ -2372,6 +2372,10 @@ components:
           type: string
           maxLength: 120
           example: Addis Ababa, Ethiopia
+        websiteUrl:
+          type: string
+          maxLength: 500
+          example: https://instagram.com/selamawit.studio
         statement:
           type: string
           minLength: 30
@@ -2383,7 +2387,10 @@ components:
           maxItems: 10
           items:
             type: string
-            format: uri
+          example: ["https://portfolio.example.com/work-1"]
+        declarationsConfirmed:
+          type: boolean
+          example: true
         invitationToken:
           type: string
 
@@ -2402,7 +2409,11 @@ components:
           enum: [PENDING, APPROVED, REJECTED]
         displayName:
           type: string
+        location:
+          type: string
         primaryMedium:
+          type: string
+        websiteUrl:
           type: string
         statement:
           type: string

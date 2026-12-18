@@ -1,5 +1,5 @@
 -- Baseline ArtCenter schema foundation (ART-104, ART-1, ART-99, ART-100)
--- Feature tables will be added incrementally per sprint via V2__..., V3__...
+
 
 CREATE TABLE IF NOT EXISTS users (
     id                  UUID PRIMARY KEY,

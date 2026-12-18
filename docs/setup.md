@@ -71,7 +71,9 @@ Ensure a PostgreSQL 17 database named `artcenter` exists on `localhost:5432` mat
 To boot Spring Boot against H2 (`application-test.yml`) purely for controller/proxy smoke testing:
 ```powershell
 Set-Location backend
-.\mvnw.cmd spring-boot:test-run -Dspring-boot.run.profiles=test
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-23"   # set to your JDK 21+ path
+$env:SPRING_PROFILES_ACTIVE = "test"
+.\mvnw.cmd spring-boot:test-run
 ```
 *(H2 runs on port `8080` in-memory with Flyway disabled; do not use H2 to verify PostgreSQL SQL syntax.)*
 

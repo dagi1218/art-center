@@ -17,3 +17,31 @@ export interface ArtworkSummary {
   priceEtb: number;
   status: "Available" | "In auction" | "Reserved" | "Sold" | "Exhibited";
 }
+
+export type ApplicationStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface ArtistApplicationRequest {
+  displayName: string;
+  location?: string;
+  primaryMedium: string;
+  websiteUrl?: string;
+  statement: string;
+  portfolioUrls: string[];
+  declarationsConfirmed: boolean;
+  invitationToken?: string;
+}
+
+export interface ArtistApplicationResponse {
+  id: string;
+  applicantId: string;
+  status: ApplicationStatus;
+  displayName: string;
+  location?: string | null;
+  primaryMedium: string;
+  websiteUrl?: string | null;
+  portfolioUrls: string[];
+  statement: string;
+  reviewerNote?: string | null;
+  submittedAt: string;
+  reviewedAt?: string | null;
+}
