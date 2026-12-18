@@ -1,5 +1,7 @@
+
 package com.artcenter.common.exception;
 
+import com.artcenter.communication.blocking.exception.UserBlockedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +41,22 @@ public class GlobalExceptionHandler {
                 "One or more fields failed validation.",
                 request.getRequestURI(),
                 fields
+        ));
+    }
+
+    @ExceptionHandler(UserBlockedException.class)
+    public ResponseEntity<ApiError> handleUserBlocked(
+            UserBlockedException ex,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiError(
+                Instant.now(),
+                HttpStatus.FORBIDDEN.value(),
+                "Forbidden",
+                "USER_BLOCKED",
+                ex.getMessage(),
+                request.getRequestURI(),
+                null
         ));
     }
 

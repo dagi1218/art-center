@@ -1632,6 +1632,68 @@ paths:
   # ---------------------------------------------------------------------------
   # COMMUNICATION & NOTIFICATIONS (com.artcenter.communication — Abel & Aaron)
   # ---------------------------------------------------------------------------
+  
+  /users/blocks:
+    post:
+      summary: Block another user from initiating direct conversations (ART-10)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+      responses:
+        "204":
+          description: User successfully blocked
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    get:
+      summary: Retrieve the current user's blocked accounts (ART-10)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: List of accounts blocked by the authenticated user
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BlockedUserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /users/blocks/{userId}:
+    delete:
+      summary: Unblock an account (ART-10)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: User successfully unblocked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /conversations:
     get:
       summary: List non-archived direct conversations for authenticated user (ART-87, ART-89)
