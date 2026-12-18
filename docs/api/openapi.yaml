@@ -1,57 +1,67 @@
 openapi: 3.0.3
 info:
   title: ArtCenter Core REST API
-  version: 0.2.0
+  version: 1.0.0
   description: >
-    Shared REST API contract baseline (ART-119) for all 9 ArtCenter modular monolith
-    subsystems. Protected routes use HttpOnly JWT cookies issued on login and proxied
-    same-origin by Next.js (/api/* -> /api/*). Mutating commercial endpoints require
-    an Idempotency-Key header.
+    Implementation-ready REST API contract baseline (ART-119) for the ArtCenter
+    Spring Boot modular monolith. Next.js proxies browser traffic same-origin via
+    `/api/* -> BACKEND_INTERNAL_URL/api/*`. Protected endpoints authenticate via
+    HttpOnly JWT cookies (`artcenter_access`, `artcenter_refresh`). Commercial
+    exclusivity mutations require an `Idempotency-Key` UUID header.
+
+    Unresolved product consistency refinements tracked in ART-118 (and
+    docs/decisions.md) are explicitly flagged on affected endpoints so modules
+    do not invent conflicting rules silently.
 servers:
   - url: http://localhost:8080/api/v1
-    description: Local Spring Boot server
+    description: Direct local Spring Boot server
   - url: http://localhost:3000/api/v1
-    description: Proxied via Next.js frontend
+    description: Same-origin proxy via Next.js App Router
 tags:
   - name: Operations
-    description: Health and readiness probes (ART-110)
+    description: Health & readiness probes (ART-110 — Owner Biruktawit)
   - name: Identity
-    description: Registration, OTP verification, sessions, and account profiles (ART-1)
+    description: Auth, OTP verification, sessions, profiles, privacy (ART-1, ART-120 — Owner Obssa)
   - name: Onboarding
-    description: Artist, curator, and institutional verification workflows (ART-2, ART-7)
+    description: Artist/Curator applications, invitations, pending workspace & institutions (ART-2, ART-7 — Owner Dagimawi)
   - name: Artworks
-    description: Artwork catalog lifecycle and media upload (ART-3, ART-105)
+    description: Draft/published/archived catalog lifecycle & media upload (ART-3, ART-105 — Owner Natanim)
   - name: Sales
-    description: Inquiries, custom commissions, reservations, and completions (ART-4)
+    description: Inquiries, commissions, exclusive reservations & completion confirmation (ART-4 — Owner Abel)
   - name: Auctions
-    description: Live auctions, atomic bidding, and buy-now flows (ART-5)
+    description: Auctions, atomic row-locked bidding, withdrawals & buy-now (ART-5 — Owner Biruktawit)
   - name: Exhibitions
-    description: Curated shows, open calls, submissions, and 3D room feeds (ART-6)
+    description: Proposals, open calls, curation, visibility & 2D/3D rooms (ART-6 — Owner Natanim)
   - name: Discovery
-    description: Unified search, personalized recommendations, similarity search, feeds (ART-8, ART-106)
+    description: Search, personalized ranking, image similarity, trending & feeds (ART-8, ART-106 — Owner Aaron)
   - name: Trust
-    description: Verified transaction reviews, content reporting, and appeals (ART-9)
+    description: Verified transaction reviews, badges, content reports & appeals (ART-9 — Owners Abel & Biruktawit)
   - name: Communication
-    description: Conversations, messaging, blocking, notifications, preferences (ART-10, ART-11)
+    description: Direct messaging, blocking, notification inbox & preferences (ART-10, ART-11 — Owners Abel & Aaron)
   - name: Admin
-    description: Review queues, moderation enforcement, audit trails, privacy exports (ART-9, ART-11)
+    description: Application/report reviews, enforcement, interventions, audit & data export (ART-2, ART-7, ART-9, ART-11 — Owners Dagimawi, Biruktawit, Obssa)
 
 paths:
   /health:
     get:
       summary: Service & subsystem readiness probe
+      description: Public operational probe verifying backend and downstream Python discovery health (ART-110).
       tags: [Operations]
       responses:
         "200":
-          description: Service is healthy
+          description: Service operational (Discovery may report DEGRADED_FALLBACK without blocking marketplace)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatusResponse"
 
+  # ---------------------------------------------------------------------------
+  # IDENTITY & ACCESS MANAGEMENT (com.artcenter.identity — Owner: Obssa Degefu)
+  # ---------------------------------------------------------------------------
   /auth/register:
     post:
-      summary: Register a user account and dispatch email + SMS OTP verification (ART-13)
+      summary: Register account and initiate Email + mandatory SMS OTP verification (ART-13)
+      description: Public endpoint. Creates account in PENDING_VERIFICATION state with default BUYER intent and triggers email verification + SMS OTP.
       tags: [Identity]
       requestBody:
         required: true
@@ -61,7 +71,7 @@ paths:
               $ref: "#/components/schemas/RegisterRequest"
       responses:
         "201":
-          description: Account created in PENDING_VERIFICATION state
+          description: Account created awaiting email and phone verification
           content:
             application/json:
               schema:
@@ -73,71 +83,68 @@ paths:
 
   /auth/verify-email:
     post:
-      summary: Confirm email verification token (ART-14)
+      summary: Confirm email ownership via verification token (ART-14)
       tags: [Identity]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [token]
-              properties:
-                token:
-                  type: string
+              $ref: "#/components/schemas/TokenRequest"
       responses:
         "200":
-          description: Email verified
+          description: Email marked verified; activates account once phone is also verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
         "400":
           $ref: "#/components/responses/BadRequest"
 
   /auth/sms/send:
     post:
-      summary: Send mandatory SMS OTP code to user phone (ART-15)
+      summary: Dispatch mandatory SMS OTP verification code (ART-15)
       tags: [Identity]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [phoneNumber]
-              properties:
-                phoneNumber:
-                  type: string
-                  example: "+251912345678"
+              $ref: "#/components/schemas/SmsSendRequest"
       responses:
         "202":
-          description: OTP dispatched (logged in console mode locally)
+          description: OTP accepted for delivery (printed to console in local dev)
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "429":
           $ref: "#/components/responses/RateLimited"
 
   /auth/sms/verify:
     post:
-      summary: Verify phone SMS OTP code (ART-15)
+      summary: Verify mandatory phone SMS OTP code (ART-15)
       tags: [Identity]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [phoneNumber, code]
-              properties:
-                phoneNumber:
-                  type: string
-                code:
-                  type: string
-                  example: "123456"
+              $ref: "#/components/schemas/SmsVerifyRequest"
       responses:
         "200":
-          description: Phone verified
+          description: Phone marked verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /auth/login:
     post:
-      summary: Authenticate with email and password; sets HttpOnly JWT cookies (ART-16)
+      summary: Authenticate with email + password; sets HttpOnly JWT cookies (ART-16)
+      description: Sets `artcenter_access` (15m) and `artcenter_refresh` (7d) HttpOnly SameSite=Lax cookies. Also supports Google OAuth2 redirect via `/oauth2/authorization/google` (ART-23).
       tags: [Identity]
       requestBody:
         required: true
@@ -154,78 +161,79 @@ paths:
                 $ref: "#/components/schemas/UserProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /auth/refresh:
     post:
-      summary: Rotate access JWT using HttpOnly refresh cookie (ART-18)
+      summary: Rotate short-lived access JWT using HttpOnly refresh cookie (ART-18)
       tags: [Identity]
       security:
         - CookieAuth: []
       responses:
         "200":
-          description: Access cookie refreshed
+          description: Fresh access cookie issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
   /auth/logout:
     post:
-      summary: Clear session cookies and revoke refresh token (ART-18)
+      summary: Terminate session and revoke refresh token (ART-18)
       tags: [Identity]
       security:
         - CookieAuth: []
       responses:
         "204":
-          description: Logged out
+          description: Session cookies cleared
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /auth/password/forgot:
     post:
-      summary: Request password reset email (ART-19)
+      summary: Request password recovery email (ART-19)
       tags: [Identity]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [email]
-              properties:
-                email:
-                  type: string
-                  format: email
+              $ref: "#/components/schemas/ForgotPasswordRequest"
       responses:
         "202":
-          description: Always returns 202 to avoid email enumeration
+          description: Always returns 202 to avoid account enumeration
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /auth/password/reset:
     post:
-      summary: Complete password reset with token (ART-19)
+      summary: Reset password using recovery token (ART-19)
       tags: [Identity]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [token, newPassword]
-              properties:
-                token:
-                  type: string
-                newPassword:
-                  type: string
-                  minLength: 10
+              $ref: "#/components/schemas/ResetPasswordRequest"
       responses:
         "200":
-          description: Password updated
+          description: Password updated and existing refresh tokens revoked
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /auth/me:
     get:
-      summary: Retrieve current authenticated user profile and active roles (ART-17, ART-120)
+      summary: Get current authenticated account and active roles (ART-17, ART-120)
+      description: Requires valid `CookieAuth`. Returns all roles and authorization states (ART-20).
       tags: [Identity]
       security:
         - CookieAuth: []
       responses:
         "200":
-          description: Authenticated user summary
+          description: Current authenticated user
           content:
             application/json:
               schema:
@@ -236,6 +244,7 @@ paths:
   /users/me:
     patch:
       summary: Update basic account profile information (ART-120)
+      description: Requires valid `CookieAuth`. Does not alter email/phone verification or privileged roles.
       tags: [Identity]
       security:
         - CookieAuth: []
@@ -244,25 +253,45 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                firstName:
-                  type: string
-                lastName:
-                  type: string
-                bio:
-                  type: string
+              $ref: "#/components/schemas/UpdateUserProfileRequest"
       responses:
         "200":
-          description: Updated profile
+          description: Updated user profile
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
+  /users/me/deactivate:
+    post:
+      summary: Temporarily deactivate own account (ART-21)
+      description: Requires `CookieAuth`. Rejects deactivation if unresolved active auctions or pending delivery obligations exist.
+      tags: [Identity]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Account deactivated
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # ---------------------------------------------------------------------------
+  # ONBOARDING & GOVERNANCE (ART-2, ART-7 — Owner: Dagimawi Ephrem)
+  # ---------------------------------------------------------------------------
   /onboarding/artist/apply:
     post:
       summary: Submit an artist authorization application (ART-25)
+      description: >
+        Requires `CookieAuth` with verified email and phone (`emailVerified && phoneVerified`).
+        Sets application status to `PENDING` without granting `ARTIST` role yet.
+      x-required-roles: [BUYER]
+      x-requires-verified-contact: true
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -271,29 +300,190 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [statement, primaryMedium]
-              properties:
-                statement:
-                  type: string
-                primaryMedium:
-                  type: string
-                portfolioUrls:
-                  type: array
-                  items:
-                    type: string
-                    format: uri
-                commissionRatePercent:
-                  type: number
+              $ref: "#/components/schemas/ArtistApplicationRequest"
       responses:
         "201":
           description: Application recorded in PENDING status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistApplicationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /onboarding/artist/application:
+    get:
+      summary: View current user's artist application and decision history (ART-25, ART-30)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Current application and historical decisions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistApplicationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      summary: Update or resubmit a rejected artist application (ART-27, ART-29)
+      description: Permitted when application status is `PENDING` or `REJECTED` (transitions `REJECTED` back to `PENDING` while preserving prior decision history).
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArtistApplicationRequest"
+      responses:
+        "200":
+          description: Application updated / resubmitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistApplicationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /onboarding/artist/invitations:
+    post:
+      summary: Issue an artist onboarding invitation (ART-26)
+      description: Requires `ADMIN` or active `CURATOR` role. Records invitation and triggers notification.
+      x-required-roles: [ADMIN, CURATOR]
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArtistInvitationRequest"
+      responses:
+        "201":
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistInvitationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /onboarding/artist/invitations/{token}/accept:
+    post:
+      summary: Accept an artist invitation token (ART-26)
+      description: Requires authenticated ArtCenter account. Links invitation without auto-granting `ARTIST` role.
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invitation accepted; proceed to application submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistInvitationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /onboarding/artist/workspace:
+    get:
+      summary: Access restricted pending-applicant workspace & private drafts (ART-27)
+      description: Restricted to users with `PENDING` (or resubmitting) artist applications. Never exposes public publication controls.
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Pending applicant workspace summary and private drafts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingArtistWorkspaceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /onboarding/artist/workspace/drafts:
+    post:
+      summary: Create a private artwork draft inside pending workspace (ART-27)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateArtworkRequest"
+      responses:
+        "201":
+          description: Private draft created (strictly invisible publicly)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /onboarding/artist/reinstatement:
+    post:
+      summary: Submit reinstatement request after artist suspension (ART-32)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReinstatementRequest"
+      responses:
+        "201":
+          description: Reinstatement request submitted for admin review
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
 
   /onboarding/curator/apply:
     post:
-      summary: Submit a curator authorization application (ART-65)
+      summary: Apply for Curator authorization (ART-65)
+      x-requires-verified-contact: true
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -302,20 +492,21 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [curatorialBio]
-              properties:
-                curatorialBio:
-                  type: string
-                affiliatedInstitution:
-                  type: string
+              $ref: "#/components/schemas/CuratorApplicationRequest"
       responses:
         "201":
-          description: Curator application submitted
+          description: Curator application queued for review
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /institutions:
     post:
-      summary: Create an institutional / gallery profile (ART-67)
+      summary: Create a gallery or institutional profile in UNVERIFIED state (ART-67)
+      x-requires-verified-contact: true
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -324,22 +515,140 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [name, location]
-              properties:
-                name:
-                  type: string
-                location:
-                  type: string
-                websiteUrl:
-                  type: string
+              $ref: "#/components/schemas/InstitutionRequest"
       responses:
         "201":
-          description: Institution profile created (pending verification)
+          description: Institutional profile created (verification pending)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstitutionProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
+  /institutions/{institutionId}:
+    get:
+      summary: Retrieve institutional profile (ART-67)
+      tags: [Onboarding]
+      parameters:
+        - $ref: "#/components/parameters/InstitutionId"
+      responses:
+        "200":
+          description: Institutional profile details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstitutionProfile"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      summary: Update permitted fields of an institutional profile (ART-67)
+      x-required-roles: [INSTITUTION_REP]
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/InstitutionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstitutionRequest"
+      responses:
+        "200":
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstitutionProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /institutions/{institutionId}/representatives:
+    post:
+      summary: Add or update an institutional representative permission (ART-69)
+      x-required-roles: [INSTITUTION_REP]
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/InstitutionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, permissionScope]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                permissionScope:
+                  type: string
+                  enum: [MANAGER, CURATOR_DELEGATE, VIEWER]
+      responses:
+        "201":
+          description: Representative assigned
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artists/{artistId}:
+    get:
+      summary: Public artist profile, verification badge & commission rates (ART-82, ART-116)
+      tags: [Onboarding]
+      parameters:
+        - $ref: "#/components/parameters/ArtistId"
+      responses:
+        "200":
+          description: Artist public profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistPublicProfile"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /artists/me/profile:
+    patch:
+      summary: Update approved artist's professional profile & commission rates (ART-116)
+      x-required-roles: [ARTIST]
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateArtistProfileRequest"
+      responses:
+        "200":
+          description: Artist profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistPublicProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  # ---------------------------------------------------------------------------
+  # ARTWORK MANAGEMENT (com.artcenter.artwork — Owner: Natanim Ketsela)
+  # ---------------------------------------------------------------------------
   /artworks:
     get:
-      summary: List/filter published public artworks (ART-72, ART-73)
+      summary: Browse & filter published public artworks (ART-72, ART-73)
       tags: [Artworks]
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -361,10 +670,12 @@ paths:
           in: query
           schema:
             type: number
+            minimum: 0
         - name: maxPriceEtb
           in: query
           schema:
             type: number
+            minimum: 0
         - name: sort
           in: query
           schema:
@@ -372,13 +683,15 @@ paths:
             enum: [relevance, newest, oldest, price_asc, price_desc, popular]
       responses:
         "200":
-          description: Paginated list of artworks
+          description: Paginated public artworks
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ArtworkPage"
     post:
-      summary: Create a draft artwork record (Artist role required, ART-34)
+      summary: Create a draft artwork record (ART-34)
+      description: Requires active `ARTIST` role. Starts in `DRAFT` lifecycle state (`visibility=PRIVATE`).
+      x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
         - CookieAuth: []
@@ -395,26 +708,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ArtworkSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
 
   /artworks/{artworkId}:
     get:
-      summary: Fetch single artwork details respecting visibility rules (ART-98)
+      summary: Fetch single artwork details respecting visibility & ownership rules (ART-98)
       tags: [Artworks]
       parameters:
         - $ref: "#/components/parameters/ArtworkId"
       responses:
         "200":
-          description: Artwork detail payload
+          description: Artwork details
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ArtworkSummary"
+                $ref: "#/components/schemas/ArtworkDetail"
         "404":
           $ref: "#/components/responses/NotFound"
     patch:
-      summary: Update artwork metadata or initiate sensitive-change review (ART-35, ART-38)
+      summary: Update artwork metadata or submit sensitive-change review if locked (ART-35, ART-38)
+      x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
         - CookieAuth: []
@@ -428,11 +746,24 @@ paths:
               $ref: "#/components/schemas/CreateArtworkRequest"
       responses:
         "200":
-          description: Artwork updated
+          description: Artwork updated (or change review opened if published/in-auction)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /artworks/{artworkId}/publish:
     post:
-      summary: Publish artwork with required authenticity declaration (ART-35, ART-40)
+      summary: Publish artwork with mandatory authenticity declaration (ART-35, ART-40)
+      x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
         - CookieAuth: []
@@ -444,17 +775,69 @@ paths:
           application/json:
             schema:
               type: object
-              required: [authenticityConfirmed]
+              required: [authenticityConfirmed, visibility]
               properties:
                 authenticityConfirmed:
                   type: boolean
+                  example: true
+                visibility:
+                  type: string
+                  enum: [PUBLIC, UNLISTED]
       responses:
         "200":
           description: Artwork published
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artworks/{artworkId}/archive:
+    post:
+      summary: Archive an artwork outside active commercial lock (ART-39)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      responses:
+        "200":
+          description: Artwork archived
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /artworks/{artworkId}/restore:
+    post:
+      summary: Restore an archived artwork back to draft/published state (ART-39)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      responses:
+        "200":
+          description: Artwork restored
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /artworks/{artworkId}/media:
     post:
-      summary: Upload artwork media via MediaStoragePort (ART-37, ART-105)
+      summary: Upload validated image/media file via MediaStoragePort (ART-37, ART-105)
+      description: Accepts JPEG/PNG/WebP up to 20MB.
+      x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
         - CookieAuth: []
@@ -473,11 +856,28 @@ paths:
                   format: binary
       responses:
         "201":
-          description: Media stored and linked to artwork
+          description: Media stored and attached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAssetResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
+  # ---------------------------------------------------------------------------
+  # DIRECT SALES & COMMISSIONS (com.artcenter.sales — Owner: Abelmekuria357)
+  # ---------------------------------------------------------------------------
   /inquiries:
     post:
-      summary: Submit an inquiry on an artwork and open/reuse conversation (ART-42)
+      summary: Submit an artwork purchase inquiry (ART-42)
+      description: >
+        Requires `CookieAuth`. Opens or reuses a conversation with the artist.
+        [ART-118 Open Policy Flag]: Verify with team whether inquiries on `Reserved` artworks
+        remain permitted (with reservation warning badge) or blocked with 409 Conflict.
       tags: [Sales]
       security:
         - CookieAuth: []
@@ -486,29 +886,41 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [artworkId, message]
-              properties:
-                artworkId:
-                  type: string
-                  format: uuid
-                message:
-                  type: string
+              $ref: "#/components/schemas/ArtworkInquiryRequest"
       responses:
         "201":
-          description: Inquiry sent and conversation returned
+          description: Inquiry recorded and conversation returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /commissions:
     get:
-      summary: List commissions for current buyer or artist (ART-43..45)
+      summary: List custom commissions involving the authenticated user (ART-43..45)
       tags: [Sales]
       security:
         - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
       responses:
         "200":
-          description: User commission list
+          description: Paginated commission records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     post:
-      summary: Request a custom commission from a verified artist (ART-43)
+      summary: Request a custom commission from an approved artist (ART-43)
       tags: [Sales]
       security:
         - CookieAuth: []
@@ -517,26 +929,76 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [artistId, brief, budgetEtb]
-              properties:
-                artistId:
-                  type: string
-                  format: uuid
-                brief:
-                  type: string
-                budgetEtb:
-                  type: number
-                targetDate:
-                  type: string
-                  format: date
+              $ref: "#/components/schemas/CreateCommissionRequest"
       responses:
         "201":
-          description: Commission request created
+          description: Commission request created in REQUESTED state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /commissions/{commissionId}:
+    get:
+      summary: Retrieve commission details and milestones (ART-45)
+      tags: [Sales]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CommissionId"
+      responses:
+        "200":
+          description: Commission details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    patch:
+      summary: Propose terms, accept agreement, update milestone progress, or cancel (ART-44, ART-45)
+      description: >
+        [ART-118 Open Policy Flag]: Record team rule for unresolved commissions if either
+        participant's account/artist role is later suspended.
+      tags: [Sales]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CommissionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCommissionRequest"
+      responses:
+        "200":
+          description: Commission updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /artworks/{artworkId}/reserve:
     post:
-      summary: Reserve artwork exclusively under pessimistic lock (ART-46, FR-OPS-004)
+      summary: Reserve artwork exclusively under PostgreSQL PESSIMISTIC_WRITE lock (ART-46, FR-OPS-004)
+      description: Prevents concurrent reservations or auction conflicts. Requires `Idempotency-Key`.
       tags: [Sales]
       security:
         - CookieAuth: []
@@ -545,13 +1007,34 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
-          description: Artwork reserved
+          description: Artwork reserved and transaction record opened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
+    delete:
+      summary: Release an active reservation before completion (ART-46)
+      tags: [Sales]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      responses:
+        "200":
+          description: Artwork returned to Available status
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /transactions/{transactionId}/confirm-completion:
     post:
-      summary: Record mutual buyer/artist completion confirmation (ART-47)
+      summary: Confirm handover/delivery completion mutually by buyer and artist (ART-47)
+      description: Marks artwork `SOLD` once both buyer and artist confirm, unlocking `POST /reviews`.
       tags: [Sales]
       security:
         - CookieAuth: []
@@ -564,11 +1047,24 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Completion recorded; marks SOLD once both parties confirm
+          description: Confirmation recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
+  # ---------------------------------------------------------------------------
+  # AUCTIONS & BIDDING (com.artcenter.auction — Owner: Biruktawit Asebelign)
+  # ---------------------------------------------------------------------------
   /auctions:
     get:
-      summary: List active, upcoming, and closed auctions (ART-49)
+      summary: List scheduled, live, and concluded auctions (ART-49)
       tags: [Auctions]
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -580,9 +1076,15 @@ paths:
             enum: [SCHEDULED, LIVE, CLOSED, CANCELLED]
       responses:
         "200":
-          description: Paginated auctions list
+          description: Paginated auctions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuctionPage"
     post:
       summary: Create an auction listing after pricing and exclusivity validation (ART-49)
+      description: Requires owning `ARTIST` role. Rejects artworks currently reserved or in another active auction.
+      x-required-roles: [ARTIST]
       tags: [Auctions]
       security:
         - CookieAuth: []
@@ -591,45 +1093,44 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [artworkId, startingPriceEtb, minIncrementEtb, startsAt, endsAt]
-              properties:
-                artworkId:
-                  type: string
-                  format: uuid
-                startingPriceEtb:
-                  type: number
-                reservePriceEtb:
-                  type: number
-                buyNowPriceEtb:
-                  type: number
-                minIncrementEtb:
-                  type: number
-                startsAt:
-                  type: string
-                  format: date-time
-                endsAt:
-                  type: string
-                  format: date-time
+              $ref: "#/components/schemas/CreateAuctionRequest"
       responses:
         "201":
           description: Auction scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuctionDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
 
   /auctions/{auctionId}:
     get:
-      summary: Get auction detail and recent bid history
+      summary: Retrieve auction state, current high bid, and bid history (ART-49, ART-50)
       tags: [Auctions]
       parameters:
         - $ref: "#/components/parameters/AuctionId"
       responses:
         "200":
           description: Auction detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuctionDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /auctions/{auctionId}/bids:
     post:
       summary: Submit atomic bid using PostgreSQL PESSIMISTIC_WRITE row lock (ART-50)
+      description: Requires verified email/phone contact (`CookieAuth`). Prevents seller self-bidding and enforces min increment + idempotency.
+      x-requires-verified-contact: true
       tags: [Auctions]
       security:
         - CookieAuth: []
@@ -641,20 +1142,55 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [amountEtb]
-              properties:
-                amountEtb:
-                  type: number
+              $ref: "#/components/schemas/SubmitBidRequest"
       responses:
         "201":
-          description: Bid accepted
+          description: Bid atomically accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BidResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /auctions/{auctionId}/bids/{bidId}:
+    delete:
+      summary: Withdraw own bid before auction close under allowed window rules (ART-51)
+      tags: [Auctions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AuctionId"
+        - name: bidId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Bid withdrawn and highest bid recalculated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuctionDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
 
   /auctions/{auctionId}/buy-now:
     post:
-      summary: Execute Buy-Now purchase before reserve is exceeded (ART-53)
+      summary: Conclude auction immediately via Buy-Now before reserve is surpassed (ART-53)
+      x-requires-verified-contact: true
       tags: [Auctions]
       security:
         - CookieAuth: []
@@ -664,9 +1200,37 @@ paths:
       responses:
         "200":
           description: Auction concluded via Buy-Now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /auctions/{auctionId}/cancel:
+    post:
+      summary: Cancel an eligible auction without binding valid bids (ART-55)
+      x-required-roles: [ARTIST, ADMIN]
+      tags: [Auctions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AuctionId"
+      responses:
+        "200":
+          description: Auction cancelled and artwork unlocked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # ---------------------------------------------------------------------------
+  # EXHIBITIONS (com.artcenter.exhibition — Owner: Natanim Ketsela)
+  # ---------------------------------------------------------------------------
   /exhibitions:
     get:
       summary: Browse public and open-call exhibitions (ART-61)
@@ -677,8 +1241,16 @@ paths:
       responses:
         "200":
           description: Paginated exhibitions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExhibitionPage"
     post:
-      summary: Create or propose an exhibition (Curator/Institution/Artist role, ART-58)
+      summary: Create or propose a curated exhibition (ART-58)
+      description: >
+        Requires active `CURATOR`, `INSTITUTION_REP`, or `ARTIST` role.
+        [ART-118 Open Policy Flag]: Confirm fallback reassignment rules when an assigned curator is suspended on an active show.
+      x-required-roles: [CURATOR, INSTITUTION_REP, ARTIST]
       tags: [Exhibitions]
       security:
         - CookieAuth: []
@@ -687,43 +1259,155 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [title, theme, visibility]
-              properties:
-                title:
-                  type: string
-                theme:
-                  type: string
-                visibility:
-                  type: string
-                  enum: [PUBLIC, UNLISTED, PRIVATE]
-                startsAt:
-                  type: string
-                  format: date-time
-                endsAt:
-                  type: string
-                  format: date-time
+              $ref: "#/components/schemas/CreateExhibitionRequest"
       responses:
         "201":
           description: Exhibition created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExhibitionDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
-  /exhibitions/{exhibitionId}/room:
+  /exhibitions/{exhibitionId}:
     get:
-      summary: Retrieve curated artworks and layout metadata for 2D/3D exhibition rooms (ART-63)
+      summary: Fetch exhibition details respecting PUBLIC/UNLISTED/PRIVATE rules (ART-60, ART-98)
       tags: [Exhibitions]
       parameters:
-        - name: exhibitionId
+        - $ref: "#/components/parameters/ExhibitionId"
+      responses:
+        "200":
+          description: Exhibition details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExhibitionDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /exhibitions/{exhibitionId}/submissions:
+    post:
+      summary: Submit an artwork to an open-call or invited exhibition (ART-59)
+      x-required-roles: [ARTIST]
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [artworkId]
+              properties:
+                artworkId:
+                  type: string
+                  format: uuid
+                curatorNote:
+                  type: string
+                  maxLength: 500
+      responses:
+        "201":
+          description: Artwork submission queued for curatorial review
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /exhibitions/{exhibitionId}/submissions/{submissionId}/decision:
+    post:
+      summary: Accept or reject an exhibition artwork submission (ART-59)
+      x-required-roles: [CURATOR, INSTITUTION_REP]
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+        - name: submissionId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [ACCEPTED, REJECTED]
+                wallSlot:
+                  type: integer
+                  minimum: 1
       responses:
         "200":
-          description: Ordered room wall slots and artwork metadata
+          description: Selection decision recorded
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /exhibitions/{exhibitionId}/room:
+    get:
+      summary: Retrieve curated artworks and slot coordinates for 2D/3D exhibition rooms (ART-63)
+      tags: [Exhibitions]
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+      responses:
+        "200":
+          description: Ordered wall slots and artwork payloads for Three.js GalleryRoom3D
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExhibitionRoomFeed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ---------------------------------------------------------------------------
+  # DISCOVERY, SEARCH & FEEDS (com.artcenter.discovery — Owner: Aaronabiyu07)
+  # ---------------------------------------------------------------------------
+  /discovery/search:
+    get:
+      summary: Unified platform search across public artworks, artists & exhibitions (ART-72, ART-73)
+      tags: [Discovery]
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [ALL, ARTWORKS, ARTISTS, EXHIBITIONS]
+            default: ALL
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Unified discovery results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkPage"
 
   /discovery/recommendations:
     get:
-      summary: Get personalized recommendations (delegates to Python Discovery w/ DB fallback, ART-74)
+      summary: Personalized artwork recommendations with automatic DB fallback (ART-74, ART-106)
+      description: Delegates scoring to Python FastAPI (`/v1/recommendations`) and gracefully falls back to PostgreSQL recency/popularity if unavailable.
       tags: [Discovery]
       parameters:
         - name: limit
@@ -731,13 +1415,18 @@ paths:
           schema:
             type: integer
             default: 12
+            maximum: 36
       responses:
         "200":
-          description: Recommended artworks with advisory provenance
+          description: Ranked recommendation list with `sourceMode` (`PYTHON_DISCOVERY` or `DB_FALLBACK`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationListResponse"
 
   /discovery/similarity-search:
     post:
-      summary: Upload a reference image to find visually similar public artworks (ART-76)
+      summary: Visually similar public artworks from uploaded reference image (ART-76, ART-106)
       tags: [Discovery]
       requestBody:
         required: true
@@ -755,21 +1444,112 @@ paths:
                   default: 8
       responses:
         "200":
-          description: Matched public artworks (falls back gracefully if Python service is down)
+          description: Visually similar matches (advisory ranking)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
-  /feed:
+  /discovery/trending:
     get:
-      summary: Get personalized activity feed from followed artists and curators (ART-78)
+      summary: Trending artworks and rising creators (ART-77)
+      tags: [Discovery]
+      responses:
+        "200":
+          description: Popular items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationListResponse"
+
+  /discovery/preferences:
+    get:
+      summary: Get user recommendation category/medium preferences (ART-75)
       tags: [Discovery]
       security:
         - CookieAuth: []
       responses:
         "200":
-          description: Paginated feed events
+          description: Saved preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoveryPreferences"
+    patch:
+      summary: Update user recommendation preferences (ART-75)
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscoveryPreferences"
+      responses:
+        "200":
+          description: Preferences updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoveryPreferences"
 
+  /feed:
+    get:
+      summary: Activity feed from followed artists & curators (ART-78)
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Personalized feed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /artists/{artistId}/follow:
+    post:
+      summary: Follow an artist or curator (ART-78)
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtistId"
+      responses:
+        "200":
+          description: Followed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      summary: Unfollow an artist or curator (ART-78)
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtistId"
+      responses:
+        "204":
+          description: Unfollowed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ---------------------------------------------------------------------------
+  # TRUST, REVIEWS & MODERATION (com.artcenter.trust — Owners: Abel & Biruktawit)
+  # ---------------------------------------------------------------------------
   /reviews:
     post:
-      summary: Submit review for a confirmed completed sale or commission (ART-80, ART-117)
+      summary: Submit review after confirmed direct sale or custom commission (ART-80, ART-117)
+      description: >
+        Requires completed transaction (`SOLD` / mutual confirmation).
+        [ART-118 Open Policy Flag]: Confirm anonymization label ("Deleted User") if reviewer later deletes account.
       tags: [Trust]
       security:
         - CookieAuth: []
@@ -778,25 +1558,40 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [transactionId, rating, comment]
-              properties:
-                transactionId:
-                  type: string
-                  format: uuid
-                rating:
-                  type: integer
-                  minimum: 1
-                  maximum: 5
-                comment:
-                  type: string
+              $ref: "#/components/schemas/CreateReviewRequest"
       responses:
         "201":
           description: Review submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /artists/{artistId}/reviews:
+    get:
+      summary: List published transaction & commission reviews for an artist (ART-81)
+      tags: [Trust]
+      parameters:
+        - $ref: "#/components/parameters/ArtistId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Paginated reviews
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewPage"
 
   /reports:
     post:
-      summary: Report content, auction abuse, or suspicious behavior (ART-83)
+      summary: Report content, auction abuse, or suspicious conduct (ART-83)
       tags: [Trust]
       security:
         - CookieAuth: []
@@ -805,71 +1600,187 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [targetType, targetId, reason]
-              properties:
-                targetType:
-                  type: string
-                  enum: [USER, ARTWORK, AUCTION, EXHIBITION, REVIEW, MESSAGE]
-                targetId:
-                  type: string
-                reason:
-                  type: string
+              $ref: "#/components/schemas/CreateReportRequest"
       responses:
         "201":
-          description: Report queued for moderation
+          description: Report logged in moderation queue
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
+  /moderation/appeals:
+    post:
+      summary: Appeal a moderation enforcement decision (ART-85)
+      tags: [Trust]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModerationAppealRequest"
+      responses:
+        "201":
+          description: Appeal submitted for administrative review
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ---------------------------------------------------------------------------
+  # COMMUNICATION & NOTIFICATIONS (com.artcenter.communication — Abel & Aaron)
+  # ---------------------------------------------------------------------------
   /conversations:
     get:
-      summary: List inbox conversations (ART-87)
-      tags: [Communication]
-      security:
-        - CookieAuth: []
-      responses:
-        "200":
-          description: Conversation summaries
-
-  /conversations/{conversationId}/messages:
-    get:
-      summary: Retrieve message thread history (ART-88)
+      summary: List non-archived direct conversations for authenticated user (ART-87, ART-89)
       tags: [Communication]
       security:
         - CookieAuth: []
       parameters:
-        - name: conversationId
-          in: path
-          required: true
+        - name: includeArchived
+          in: query
           schema:
-            type: string
-            format: uuid
+            type: boolean
+            default: false
       responses:
         "200":
-          description: Paginated messages
+          description: Conversation list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConversationSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     post:
-      summary: Send a message in a conversation (respects user blocks, ART-88, ART-90)
+      summary: Start or locate a direct conversation with another user (ART-87)
       tags: [Communication]
       security:
         - CookieAuth: []
-      parameters:
-        - name: conversationId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [body]
+              required: [recipientUserId]
               properties:
-                body:
+                recipientUserId:
                   type: string
+                  format: uuid
+                artworkId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Conversation created/returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /conversations/{conversationId}/archive:
+    post:
+      summary: Archive conversation in caller's personal inbox (ART-89)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "200":
+          description: Conversation archived for current user
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /conversations/{conversationId}/messages:
+    get:
+      summary: Fetch conversation message thread (ART-88)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Paginated messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      summary: Send message inside conversation (blocked users rejected with 403, ART-88, ART-90)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageRequest"
       responses:
         "201":
           description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /users/{userId}/block:
+    post:
+      summary: Block an account from initiating or continuing direct conversations (ART-90)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: User blocked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      summary: Remove user block (ART-90)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Block removed
 
   /notifications:
     get:
@@ -877,13 +1788,22 @@ paths:
       tags: [Communication]
       security:
         - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
       responses:
         "200":
           description: Paginated notifications
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /notifications/{notificationId}/read:
     patch:
-      summary: Mark a notification as read (ART-95)
+      summary: Mark a notification read (ART-95)
       tags: [Communication]
       security:
         - CookieAuth: []
@@ -897,28 +1817,239 @@ paths:
       responses:
         "200":
           description: Marked read
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
-  /admin/applications:
+  /notifications/preferences:
     get:
-      summary: List pending artist, curator, and institutional review queue (Admin role, ART-28, ART-66, ART-68)
-      tags: [Admin]
+      summary: View channel notification preferences (in-app vs email, ART-94)
+      tags: [Communication]
       security:
         - CookieAuth: []
       responses:
         "200":
-          description: Pending application queue
+          description: Current notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreferences"
+    patch:
+      summary: Update notification preferences (critical security/auction notices stay enabled, ART-94)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationPreferences"
+      responses:
+        "200":
+          description: Preferences saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreferences"
+
+  # ---------------------------------------------------------------------------
+  # PLATFORM ADMINISTRATION & PRIVACY (com.artcenter.admin — Owners: Dagimawi, Biruktawit, Obssa)
+  # ---------------------------------------------------------------------------
+  /admin/applications:
+    get:
+      summary: List pending Artist, Curator & Institutional verification queue (ART-28, ART-66, ART-68)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [ALL, ARTIST, CURATOR, INSTITUTION]
+            default: ALL
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Queued onboarding/verification applications
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/applications/{applicationId}/decision:
+    post:
+      summary: Approve or reject an onboarding/institution verification application (ART-28, ART-66, ART-68)
+      description: Writes immutable entry to `audit_logs` (ART-99) and emits notification event.
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminDecisionRequest"
+      responses:
+        "200":
+          description: Decision recorded and role/verification synchronized
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/roles/{userId}/revoke:
+    post:
+      summary: Suspend or revoke a specific professional role without suspending base account login (ART-31, FR-ART-006)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleActionRequest"
+      responses:
+        "200":
+          description: Role status updated and audited
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/reports:
+    get:
+      summary: View moderation report queue (ART-84)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Pending moderation reports
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/reports/{reportId}/resolve:
+    post:
+      summary: Apply moderation enforcement decision and log audit entry (ART-84, ART-99)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminDecisionRequest"
+      responses:
+        "200":
+          description: Moderation action applied
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/auctions/{auctionId}/intervene:
+    post:
+      summary: Administrative auction outage extension or cancellation intervention (ART-56, ART-100)
+      description: >
+        Requires `ADMIN` role and `reason`. Appends immutable record to `audit_logs`.
+        [ART-118 Open Policy Flag]: Confirm exact automatic extension window rules after outage.
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AuctionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, reason]
+              properties:
+                action:
+                  type: string
+                  enum: [EXTEND, CANCEL_FOR_OUTAGE]
+                extendMinutes:
+                  type: integer
+                  minimum: 5
+                  maximum: 1440
+                  example: 60
+                reason:
+                  type: string
+                  minLength: 10
+      responses:
+        "200":
+          description: Intervention recorded
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
 
   /admin/audit-logs:
     get:
-      summary: Query immutable administrative and commercial audit trail (Admin role, ART-99)
+      summary: Query immutable platform audit logs (ART-99)
+      x-required-roles: [ADMIN]
       tags: [Admin]
       security:
         - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+        - name: targetType
+          in: query
+          schema:
+            type: string
       responses:
         "200":
-          description: Audit log entries
+          description: Paginated audit entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /privacy/export:
     post:
@@ -928,7 +2059,26 @@ paths:
         - CookieAuth: []
       responses:
         "202":
-          description: Export request queued
+          description: Data export initiated
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /privacy/delete:
+    post:
+      summary: Request account deletion or eligible anonymization (ART-22, ART-97)
+      description: >
+        Retains legally required transaction/audit records while anonymizing personal identifiers.
+        [ART-118 Open Policy Flag]: Publish exact retained record list in user confirmation prompt.
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      responses:
+        "202":
+          description: Deletion/anonymization processed or queued
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
 components:
   securitySchemes:
@@ -965,48 +2115,81 @@ components:
       required: true
       schema:
         type: string
+    ExhibitionId:
+      name: exhibitionId
+      in: path
+      required: true
+      schema:
+        type: string
+    InstitutionId:
+      name: institutionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ArtistId:
+      name: artistId
+      in: path
+      required: true
+      schema:
+        type: string
+    CommissionId:
+      name: commissionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ConversationId:
+      name: conversationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     IdempotencyKey:
       name: Idempotency-Key
       in: header
       required: true
-      description: Unique UUID generated per user click to protect against duplicate commercial writes
+      description: Client-generated UUID per action click preventing duplicate commercial writes
       schema:
         type: string
         format: uuid
 
   responses:
     BadRequest:
-      description: Validation or input error
+      description: Validation error (fieldErrors lists offending fields)
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
     Unauthorized:
-      description: Missing, expired, or invalid authentication session
+      description: Missing, expired, or invalid session cookie
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
     Forbidden:
-      description: Authenticated user lacks required active role or ownership
+      description: Caller lacks required role, ownership, or contact verification
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
     NotFound:
-      description: Resource does not exist or is not visible to caller
+      description: Resource missing or hidden by visibility rules
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
     Conflict:
-      description: State transition or concurrency conflict (e.g., artwork reserved/in auction, stale bid)
+      description: State machine conflict, duplicate unique key, or concurrent lock failure
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
     RateLimited:
-      description: Too many requests (e.g., SMS OTP cooldown)
+      description: Rate limit exceeded (e.g., SMS OTP cooldown)
       content:
         application/json:
           schema:
@@ -1029,23 +2212,66 @@ components:
         discoveryStatus:
           type: string
           example: UP
+
+    TokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 16
+          example: "9d4f2b8a-verification-token"
+
+    SmsSendRequest:
+      type: object
+      required: [phoneNumber]
+      properties:
+        phoneNumber:
+          type: string
+          pattern: '^\\+[1-9][0-9]{7,14}$'
+          example: "+251912345678"
+
+    SmsVerifyRequest:
+      type: object
+      required: [phoneNumber, code]
+      properties:
+        phoneNumber:
+          type: string
+          pattern: '^\\+[1-9][0-9]{7,14}$'
+          example: "+251912345678"
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+          example: "482910"
+
     RegisterRequest:
       type: object
       required: [firstName, lastName, email, phoneNumber, password]
       properties:
         firstName:
           type: string
+          minLength: 1
+          maxLength: 100
+          example: Abebe
         lastName:
           type: string
+          minLength: 1
+          maxLength: 100
+          example: Bikila
         email:
           type: string
           format: email
+          example: abebe@example.com
         phoneNumber:
           type: string
+          pattern: '^\\+[1-9][0-9]{7,14}$'
           example: "+251912345678"
         password:
           type: string
           minLength: 10
+          maxLength: 128
+
     LoginRequest:
       type: object
       required: [email, password]
@@ -1053,8 +2279,31 @@ components:
         email:
           type: string
           format: email
+          example: abebe@example.com
         password:
           type: string
+          minLength: 1
+
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          example: abebe@example.com
+
+    ResetPasswordRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+        newPassword:
+          type: string
+          minLength: 10
+          maxLength: 128
+
     UserProfile:
       type: object
       required: [id, email, firstName, lastName, emailVerified, phoneVerified, accountStatus, roles]
@@ -1067,10 +2316,16 @@ components:
           format: email
         phoneNumber:
           type: string
+          example: "+251912345678"
         firstName:
           type: string
+          example: Abebe
         lastName:
           type: string
+          example: Bikila
+        bio:
+          type: string
+          maxLength: 500
         emailVerified:
           type: boolean
         phoneVerified:
@@ -1083,22 +2338,258 @@ components:
           items:
             type: string
             enum: [BUYER, ARTIST, CURATOR, INSTITUTION_REP, ADMIN]
+
+    UpdateUserProfileRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        bio:
+          type: string
+          maxLength: 500
+
+    ArtistApplicationRequest:
+      type: object
+      required: [displayName, primaryMedium, statement, portfolioUrls]
+      properties:
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Selamawit Tadesse
+        primaryMedium:
+          type: string
+          minLength: 2
+          maxLength: 80
+          example: Oil on Canvas
+        location:
+          type: string
+          maxLength: 120
+          example: Addis Ababa, Ethiopia
+        statement:
+          type: string
+          minLength: 30
+          maxLength: 2000
+          example: Visual artist exploring Ethiopian architectural textures and warm dusk light.
+        portfolioUrls:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            format: uri
+        invitationToken:
+          type: string
+
+    ArtistApplicationResponse:
+      type: object
+      required: [id, applicantId, status, primaryMedium, submittedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        applicantId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+        displayName:
+          type: string
+        primaryMedium:
+          type: string
+        statement:
+          type: string
+        portfolioUrls:
+          type: array
+          items:
+            type: string
+        reviewerNote:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+
+    ArtistInvitationRequest:
+      type: object
+      required: [inviteeEmail]
+      properties:
+        inviteeEmail:
+          type: string
+          format: email
+          example: artist@studio.et
+        note:
+          type: string
+          maxLength: 500
+
+    ArtistInvitationResponse:
+      type: object
+      required: [id, inviteeEmail, status, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        inviteeEmail:
+          type: string
+          format: email
+        status:
+          type: string
+          enum: [ISSUED, ACCEPTED, EXPIRED, REVOKED]
+        expiresAt:
+          type: string
+          format: date-time
+
+    PendingArtistWorkspaceResponse:
+      type: object
+      required: [application, privateDrafts]
+      properties:
+        application:
+          $ref: "#/components/schemas/ArtistApplicationResponse"
+        privateDrafts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtworkSummary"
+
+    ReinstatementRequest:
+      type: object
+      required: [explanation]
+      properties:
+        explanation:
+          type: string
+          minLength: 20
+          maxLength: 2000
+
+    CuratorApplicationRequest:
+      type: object
+      required: [curatorialBio]
+      properties:
+        curatorialBio:
+          type: string
+          minLength: 30
+          maxLength: 2000
+        affiliatedInstitution:
+          type: string
+          maxLength: 150
+
+    InstitutionRequest:
+      type: object
+      required: [name, location, description]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 150
+          example: Entoto Contemporary Space
+        location:
+          type: string
+          minLength: 2
+          maxLength: 150
+          example: Addis Ababa, Ethiopia
+        description:
+          type: string
+          minLength: 20
+          maxLength: 2000
+        websiteUrl:
+          type: string
+          format: uri
+
+    InstitutionProfile:
+      type: object
+      required: [id, name, location, verificationStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        location:
+          type: string
+        description:
+          type: string
+        websiteUrl:
+          type: string
+        verificationStatus:
+          type: string
+          enum: [UNVERIFIED, PENDING, VERIFIED, REVOKED]
+
+    ArtistPublicProfile:
+      type: object
+      required: [artistId, displayName, verifiedArtist, openForCommissions]
+      properties:
+        artistId:
+          type: string
+        displayName:
+          type: string
+        primaryMedium:
+          type: string
+        bio:
+          type: string
+        verifiedArtist:
+          type: boolean
+        openForCommissions:
+          type: boolean
+        startingCommissionEtb:
+          type: number
+          minimum: 0
+          example: 15000
+        averageRating:
+          type: number
+          example: 4.8
+
+    UpdateArtistProfileRequest:
+      type: object
+      properties:
+        bio:
+          type: string
+          maxLength: 2000
+        openForCommissions:
+          type: boolean
+        startingCommissionEtb:
+          type: number
+          minimum: 0
+
     CreateArtworkRequest:
       type: object
       required: [title, medium, dimensions, year, priceEtb]
       properties:
         title:
           type: string
+          minLength: 1
+          maxLength: 160
+          example: Addis Dusk Study
         medium:
           type: string
+          maxLength: 80
+          example: Oil on Linen
         dimensions:
           type: string
+          maxLength: 80
+          example: 90 x 120 cm
         year:
           type: integer
+          minimum: 1900
+          maximum: 2100
+          example: 2026
         priceEtb:
           type: number
+          minimum: 1
+          example: 48000
+        category:
+          type: string
+          example: Painting
         description:
           type: string
+          maxLength: 2500
+
     ArtworkSummary:
       type: object
       required: [id, title, artistId, artistName, imageUrl, medium, dimensions, year, priceEtb, status]
@@ -1107,23 +2598,47 @@ components:
           type: string
         title:
           type: string
+          example: Addis Dusk Study
         artistId:
           type: string
         artistName:
           type: string
+          example: Selamawit Tadesse
         imageUrl:
           type: string
+          example: /images/artworks/art-01.jpg
         medium:
           type: string
+          example: Oil on Linen
         dimensions:
           type: string
+          example: 90 x 120 cm
         year:
           type: integer
+          example: 2026
         priceEtb:
           type: number
+          example: 48000
         status:
           type: string
           enum: [Available, "In auction", Reserved, Sold, Exhibited]
+
+    ArtworkDetail:
+      allOf:
+        - $ref: "#/components/schemas/ArtworkSummary"
+        - type: object
+          properties:
+            description:
+              type: string
+            lifecycleState:
+              type: string
+              enum: [DRAFT, PUBLISHED, ARCHIVED]
+            visibility:
+              type: string
+              enum: [PUBLIC, UNLISTED, PRIVATE]
+            authenticityConfirmed:
+              type: boolean
+
     ArtworkPage:
       type: object
       required: [items, page, size, totalElements, totalPages]
@@ -1140,6 +2655,590 @@ components:
           type: integer
         totalPages:
           type: integer
+
+    MediaAssetResponse:
+      type: object
+      required: [id, url, mimeType, sizeBytes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        mimeType:
+          type: string
+          example: image/jpeg
+        sizeBytes:
+          type: integer
+
+    ArtworkInquiryRequest:
+      type: object
+      required: [artworkId, message]
+      properties:
+        artworkId:
+          type: string
+          format: uuid
+        message:
+          type: string
+          minLength: 5
+          maxLength: 2000
+          example: Is this framed and available for pickup in Addis Ababa?
+
+    CreateCommissionRequest:
+      type: object
+      required: [artistId, brief, budgetEtb]
+      properties:
+        artistId:
+          type: string
+          format: uuid
+        brief:
+          type: string
+          minLength: 20
+          maxLength: 2000
+        budgetEtb:
+          type: number
+          minimum: 100
+          example: 32000
+        targetDate:
+          type: string
+          format: date
+
+    UpdateCommissionRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [PROPOSE_TERMS, ACCEPT, UPDATE_PROGRESS, CANCEL]
+        proposedPriceEtb:
+          type: number
+          minimum: 100
+        progressNote:
+          type: string
+          maxLength: 1000
+
+    CommissionResponse:
+      type: object
+      required: [id, buyerId, artistId, status, budgetEtb, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        buyerId:
+          type: string
+          format: uuid
+        artistId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [REQUESTED, PROPOSED, AGREED, IN_PROGRESS, COMPLETED, CANCELLED]
+        budgetEtb:
+          type: number
+        proposedPriceEtb:
+          type: number
+        updatedAt:
+          type: string
+          format: date-time
+
+    CommissionPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommissionResponse"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    TransactionSummary:
+      type: object
+      required: [id, artworkId, buyerId, sellerId, amountEtb, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        artworkId:
+          type: string
+        buyerId:
+          type: string
+          format: uuid
+        sellerId:
+          type: string
+          format: uuid
+        amountEtb:
+          type: number
+          example: 48000
+        buyerConfirmed:
+          type: boolean
+        sellerConfirmed:
+          type: boolean
+        status:
+          type: string
+          enum: [RESERVED, AWAITING_CONFIRMATION, COMPLETED, FAILED, CANCELLED]
+
+    CreateAuctionRequest:
+      type: object
+      required: [artworkId, startingPriceEtb, minIncrementEtb, startsAt, endsAt]
+      properties:
+        artworkId:
+          type: string
+          format: uuid
+        startingPriceEtb:
+          type: number
+          minimum: 100
+          example: 25000
+        reservePriceEtb:
+          type: number
+          minimum: 100
+        buyNowPriceEtb:
+          type: number
+          minimum: 100
+        minIncrementEtb:
+          type: number
+          minimum: 50
+          example: 1000
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+
+    SubmitBidRequest:
+      type: object
+      required: [amountEtb]
+      properties:
+        amountEtb:
+          type: number
+          minimum: 100
+          example: 27000
+
+    BidResponse:
+      type: object
+      required: [id, auctionId, bidderId, amountEtb, placedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        auctionId:
+          type: string
+        bidderId:
+          type: string
+          format: uuid
+        amountEtb:
+          type: number
+        placedAt:
+          type: string
+          format: date-time
+
+    AuctionDetail:
+      type: object
+      required: [id, artworkId, status, startingPriceEtb, currentHighBidEtb, minIncrementEtb, endsAt]
+      properties:
+        id:
+          type: string
+        artworkId:
+          type: string
+        status:
+          type: string
+          enum: [SCHEDULED, LIVE, CLOSED, CANCELLED]
+        startingPriceEtb:
+          type: number
+        currentHighBidEtb:
+          type: number
+        minIncrementEtb:
+          type: number
+        buyNowPriceEtb:
+          type: number
+        endsAt:
+          type: string
+          format: date-time
+        recentBids:
+          type: array
+          items:
+            $ref: "#/components/schemas/BidResponse"
+
+    AuctionPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuctionDetail"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    CreateExhibitionRequest:
+      type: object
+      required: [title, theme, visibility]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+          example: Monochrome Resonance 2026
+        theme:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        visibility:
+          type: string
+          enum: [PUBLIC, UNLISTED, PRIVATE]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+
+    ExhibitionDetail:
+      type: object
+      required: [id, title, theme, visibility, status]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        theme:
+          type: string
+        visibility:
+          type: string
+          enum: [PUBLIC, UNLISTED, PRIVATE]
+        status:
+          type: string
+          enum: [DRAFT, OPEN_CALL, LIVE, ARCHIVED]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+
+    ExhibitionPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExhibitionDetail"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    ExhibitionRoomFeed:
+      type: object
+      required: [exhibitionId, title, artworks]
+      properties:
+        exhibitionId:
+          type: string
+        title:
+          type: string
+        artworks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtworkSummary"
+
+    RecommendationListResponse:
+      type: object
+      required: [sourceMode, advisoryNotice, items]
+      properties:
+        sourceMode:
+          type: string
+          enum: [PYTHON_DISCOVERY, DB_FALLBACK]
+        advisoryNotice:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtworkSummary"
+
+    DiscoveryPreferences:
+      type: object
+      properties:
+        preferredCategories:
+          type: array
+          items:
+            type: string
+          example: [Painting, Sculpture]
+        preferredMediums:
+          type: array
+          items:
+            type: string
+          example: [Oil on Linen, Charcoal]
+
+    CreateReviewRequest:
+      type: object
+      required: [transactionId, rating, comment]
+      properties:
+        transactionId:
+          type: string
+          format: uuid
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        comment:
+          type: string
+          minLength: 5
+          maxLength: 1000
+
+    ReviewResponse:
+      type: object
+      required: [id, authorDisplayName, rating, comment, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        authorDisplayName:
+          type: string
+        rating:
+          type: integer
+        comment:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ReviewPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewResponse"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    CreateReportRequest:
+      type: object
+      required: [targetType, targetId, reason]
+      properties:
+        targetType:
+          type: string
+          enum: [USER, ARTWORK, AUCTION, EXHIBITION, REVIEW, MESSAGE]
+        targetId:
+          type: string
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 1000
+
+    ModerationAppealRequest:
+      type: object
+      required: [enforcementId, explanation]
+      properties:
+        enforcementId:
+          type: string
+          format: uuid
+        explanation:
+          type: string
+          minLength: 20
+          maxLength: 2000
+
+    ConversationSummary:
+      type: object
+      required: [id, participantIds, lastMessageAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        participantIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        artworkId:
+          type: string
+        lastMessagePreview:
+          type: string
+        lastMessageAt:
+          type: string
+          format: date-time
+
+    SendMessageRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+
+    MessageItem:
+      type: object
+      required: [id, senderId, body, sentAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        senderId:
+          type: string
+          format: uuid
+        body:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+
+    MessagePage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageItem"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    NotificationItem:
+      type: object
+      required: [id, category, title, read, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        category:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        read:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    NotificationPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationItem"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    NotificationPreferences:
+      type: object
+      properties:
+        emailOnInquiry:
+          type: boolean
+        emailOnOutbid:
+          type: boolean
+        emailOnExhibitionUpdates:
+          type: boolean
+
+    AdminDecisionRequest:
+      type: object
+      required: [decision, reason]
+      properties:
+        decision:
+          type: string
+          enum: [APPROVE, REJECT]
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 1000
+
+    RoleActionRequest:
+      type: object
+      required: [roleType, action, reason]
+      properties:
+        roleType:
+          type: string
+          enum: [ARTIST, CURATOR, INSTITUTION_REP]
+        action:
+          type: string
+          enum: [SUSPEND, REVOKE, REINSTATE]
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 1000
+
+    AuditLogEntry:
+      type: object
+      required: [id, action, targetType, targetId, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        actorId:
+          type: string
+          format: uuid
+        action:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    AuditLogPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLogEntry"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
     ApiError:
       type: object
       required: [timestamp, status, error, message, path]
@@ -1149,10 +3248,13 @@ components:
           format: date-time
         status:
           type: integer
+          example: 409
         error:
           type: string
+          example: Conflict
         code:
           type: string
+          example: ARTWORK_ALREADY_RESERVED
         message:
           type: string
         path:

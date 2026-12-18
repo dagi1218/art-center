@@ -1,6 +1,8 @@
 # ArtCenter REST API & Schema Conventions (`ART-119`)
 
-Follow these rules across all 9 backend modules (`backend/`) and frontend API consumers (`frontend/`) so teammates can integrate without guesswork.
+Follow these rules across all 9 backend modules (`backend/`) and frontend API consumers (`frontend/`) so all six teammates can integrate in parallel without interface drift.
+
+---
 
 ## 1. Base URLs & Proxy Behavior
 
@@ -8,15 +10,17 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
 | --- | --- | --- |
 | **Next.js Client / Server** | `/api/v1/...` | Runtime Route Handler at `frontend/src/app/api/[...path]/route.ts` forwards to `BACKEND_INTERNAL_URL` |
 | **Spring Boot Direct (Swagger / Postman)** | `http://localhost:8080/api/v1/...` | Live OpenAPI JSON at `/v3/api-docs`, Swagger UI at `/swagger-ui.html` |
-| **Python Discovery (Internal only)** | `http://localhost:8001/v1/...` | Called only by `backend/` with `X-Internal-Token`; never expose directly to browser |
+| **Python Discovery (Internal only)** | `http://localhost:8001/v1/...` | Called only by `backend/` with `X-Internal-Token` (`docs/api/discovery-internal.yaml`); never exposed to browsers |
+
+---
 
 ## 2. Standard Request / Response Formats
 
 - **JSON Property Casing:** `camelCase` (`firstName`, `priceEtb`, `artistId`).
 - **Identifiers:** UUID v4 strings (`36` chars).
-- **Timestamps:** ISO-8601 UTC strings (`2026-12-16T13:10:24Z`), stored in PostgreSQL `TIMESTAMPTZ`.
-- **Currency:** Always Ethiopian Birr (`ETB`), named with the `Etb` suffix (`priceEtb`, `startingPriceEtb`, `amountEtb`) as JSON numbers (`BigDecimal` in Java).
-- **Pagination Envelope:** Every paginated endpoint accepts `page` (`0`-based, default `0`) and `size` (default `20`, max `100`) and returns:
+- **Timestamps:** ISO-8601 UTC strings (`2026-12-18T12:15:00Z`), stored in PostgreSQL `TIMESTAMPTZ`.
+- **Currency:** Ethiopian Birr (`ETB`), suffixed with `Etb` (`priceEtb`, `startingPriceEtb`, `amountEtb`, `budgetEtb`) as JSON numbers (`BigDecimal` in Java).
+- **Pagination Envelope (`PageResponse`):** Accepts `page` (`0`-based, default `0`) and `size` (default `20`, max `100`):
   ```json
   {
     "items": [],
@@ -26,10 +30,10 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
     "totalPages": 0
   }
   ```
-- **Standard Error Envelope (`ApiError`):** Rendered automatically by `GlobalExceptionHandler.java`:
+- **Standard Error Envelope (`ApiError`):** Produced automatically by `GlobalExceptionHandler.java` for `400`, `401`, `403`, `404`, `409`, `429`:
   ```json
   {
-    "timestamp": "2026-12-16T13:10:24Z",
+    "timestamp": "2026-12-18T12:15:00Z",
     "status": 409,
     "error": "Conflict",
     "code": "ARTWORK_ALREADY_RESERVED",
@@ -39,26 +43,62 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
   }
   ```
 
-## 3. Authentication, Security & Idempotency
+---
 
-- **Session Cookies:** `/api/v1/auth/login` sets `HttpOnly`, `SameSite=Lax` cookies (`artcenter_access`, `artcenter_refresh`). Frontend always calls `apiFetch(...)` with `credentials: "include"` — never store JWTs in `localStorage`.
-- **Role Enforcement:** Verified via `@PreAuthorize` / security checks on active role + verified status (`emailVerified && phoneVerified`) for privileged actions.
-- **Commercial Idempotency (`idempotency_keys` table):** `POST /auctions/{id}/bids`, `POST /auctions/{id}/buy-now`, and `POST /artworks/{id}/reserve` require an `Idempotency-Key: <uuid>` header and execute inside `@Transactional` blocks with PostgreSQL `PESSIMISTIC_WRITE` row locks (`SELECT ... FOR UPDATE`).
+## 3. Authentication, Roles & Commercial Idempotency
 
-## 4. Flyway Migration Naming (Conflict-Free for 6 Devs)
+- **Cookies:** `POST /api/v1/auth/login` sets `HttpOnly`, `SameSite=Lax` cookies (`artcenter_access`, `artcenter_refresh`). Google OAuth2 enters at `/oauth2/authorization/google`. Always call `apiFetch(...)` with `credentials: "include"`—never store JWTs in `localStorage`.
+- **Role & Verification Enforcement:**
+  - Protected routes check active roles (`BUYER`, `ARTIST`, `CURATOR`, `INSTITUTION_REP`, `ADMIN`) via Spring Security `@PreAuthorize`.
+  - Commercial/onboarding mutations (`x-requires-verified-contact: true` in `openapi.yaml`) also require `emailVerified == true && phoneVerified == true`.
+- **Idempotency (`idempotency_keys`):** `POST /artworks/{id}/reserve`, `POST /auctions/{id}/bids`, and `POST /auctions/{id}/buy-now` require header `Idempotency-Key: <uuid>` and run inside `@Transactional` blocks with PostgreSQL `PESSIMISTIC_WRITE` row locks (`SELECT ... FOR UPDATE`).
 
-Never use sequential `V2__`, `V3__` numbers — two teammates will pick `V2` and fail to merge.
+---
 
-Instead, use **timestamped filenames**:
-```text
-V<YYYYMMDDHHmm>__ART_<ticket>_<short_description>.sql
-Example:
-V202612181430__ART_13_verification_tokens.sql
-```
-`spring.flyway.out-of-order=true` is enabled in `application.yml`, so migrations merged from different feature branches apply cleanly on teammates' local PostgreSQL databases.
+## 4. Module Endpoint Inventory & Owners
 
-## 5. TypeScript Type Sync Workflow
+Full schemas, validation constraints, error responses, and examples are in [openapi.yaml](openapi.yaml) (`75` paths, `90` HTTP operations, `60` schemas).
 
-1. Backend author adds/updates Spring Boot controller + DTOs + Flyway migration + `docs/api/openapi.yaml`.
-2. Backend author lists changed endpoints and sample payloads in the PR description.
-3. Paired Frontend author adds matching TypeScript interfaces in `frontend/src/types/api.ts` and calls them via `frontend/src/lib/api/client.ts` (`apiFetch`).
+| Module (`com.artcenter.*`) | Owner | Primary Endpoints |
+| --- | --- | --- |
+| `common` / `Operations` | **Biruktawit** | `GET /health` |
+| `identity` (`Auth`, `Users`, `Privacy`) | **Obssa** | `/auth/{register,verify-email,sms/send,sms/verify,login,refresh,logout,password/forgot,password/reset,me}`, `PATCH /users/me`, `POST /users/me/deactivate` |
+| `identity` (`Onboarding`) & `admin` (`Governance`) | **Dagimawi** | `/onboarding/artist/{apply,application,invitations,invitations/{token}/accept,workspace,workspace/drafts,reinstatement}`, `/onboarding/curator/apply`, `/institutions*`, `/artists/{id}`, `/artists/me/profile` |
+| `artwork` | **Natanim** | `/artworks*`, `/artworks/{id}/{publish,archive,restore,media}` |
+| `sales` | **Abel** | `POST /inquiries`, `/commissions*`, `/artworks/{id}/reserve`, `POST /transactions/{id}/confirm-completion` |
+| `auction` | **Biruktawit** | `/auctions*`, `/auctions/{id}/{bids,bids/{bidId},buy-now,cancel}` |
+| `exhibition` | **Natanim** | `/exhibitions*`, `/exhibitions/{id}/{submissions,submissions/{submissionId}/decision,room}` |
+| `discovery` | **Aaron** | `/discovery/{search,recommendations,similarity-search,trending,preferences}`, `GET /feed`, `/artists/{id}/follow` *(internal FastAPI contract in [discovery-internal.yaml](discovery-internal.yaml))* |
+| `trust` | **Abel & Biruktawit** | `POST /reviews`, `GET /artists/{id}/reviews`, `POST /reports`, `POST /moderation/appeals` |
+| `communication` | **Abel & Aaron** | `/conversations*`, `/users/{id}/block`, `/notifications*` |
+| `admin` | **Dagimawi, Biruktawit, Obssa** | `/admin/{applications*,roles/{userId}/revoke,reports*,auctions/{id}/intervene,audit-logs}`, `/privacy/{export,delete}` |
+
+---
+
+## 5. 5-Minute Walkthrough: How to Read & Use This Contract
+
+1. **Find your feature endpoints:** Open [openapi.yaml](openapi.yaml) in VS Code (OpenAPI Preview extension) or paste it into `editor.swagger.io` and jump to your module `tag`. Once backend boots locally, live Springdoc Swagger UI is also at `http://localhost:8080/swagger-ui.html`.
+2. **Check auth & role rules:** Look for `security: CookieAuth` and `x-required-roles` / description notes before writing controller `@PreAuthorize` guards or React route guards.
+3. **Test against Swagger / Postman first:** Import [artcenter.postman.json](artcenter.postman.json) into Postman (`baseUrl = http://localhost:8080` or `http://localhost:3000`).
+4. **Consume cleanly in Next.js:** Add matching TypeScript interfaces to [api.ts](../../frontend/src/types/api.ts) and send requests with `apiFetch(...)` from [client.ts](../../frontend/src/lib/api/client.ts) using relative paths like `/api/v1/artworks` (never hardcode `http://localhost:8080` in client components!).
+
+---
+
+## 6. Flagged `ART-118` Unresolved Policy Questions
+
+Until the team signs off in `docs/decisions.md` (`ART-118`), keep behavior behind clear configuration/comments rather than hard-coded assumptions on these endpoints:
+
+- `POST /inquiries`: Confirm whether buyer inquiries remain permitted on `Reserved` artworks (with warning UI) or return `409 Conflict`.
+- `PATCH /commissions/{id}` & `POST /admin/roles/{userId}/revoke`: Confirm behavior for in-progress commissions if either participant's role/account is suspended.
+- `POST /admin/auctions/{auctionId}/intervene`: Finalize minimum outage extension thresholds (`FR-OPS-005`).
+- `GET /exhibitions/{exhibitionId}`: Confirm fallback curator reassignment rules if an exhibition's curator is suspended.
+- `POST /reviews` & `POST /privacy/delete`: Confirm `"Deleted User"` display rules and explicit retention notice text (`FR-OPS-001`).
+
+---
+
+## 7. Flyway & Contract Change Process
+
+- **Flyway Migration Rule (Conflict-Free for 6 Devs):** Never use `V2__`, `V3__`. Always use `V<YYYYMMDDHHmm>__ART_<ticket>_<desc>.sql` (`out-of-order: true` is enabled).
+- **Proposing a Contract Change:**
+  1. Update [openapi.yaml](openapi.yaml) in your PR before or alongside your backend/frontend code.
+  2. Include changed paths/fields in the PR summary and request review from the paired frontend/backend owner of that module before merging to `dev`.
