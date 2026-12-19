@@ -881,7 +881,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ArtworkSummary"
+                $ref: "#/components/schemas/ArtworkDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2959,6 +2959,16 @@ components:
         authenticityConfirmed:
           type: boolean
           default: false
+        creationDate:
+          type: string
+          format: date
+          description: Optional exact creation date; must not be in the future and must fall in `year`.
+        tags:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 40
 
     ArtworkSummary:
       type: object
@@ -3016,6 +3026,13 @@ components:
             updatedAt:
               type: string
               format: date-time
+            creationDate:
+              type: string
+              format: date
+            tags:
+              type: array
+              items:
+                type: string
 
     ArtworkPage:
       type: object

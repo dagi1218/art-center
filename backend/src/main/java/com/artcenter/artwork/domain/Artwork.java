@@ -14,6 +14,13 @@ import org.springframework.http.HttpStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * Canonical artwork domain entity supporting private pending-artist drafts (ART-27)
@@ -69,6 +76,14 @@ public class Artwork {
 
     @Column(name = "authenticity_confirmed", nullable = false)
     private boolean authenticityConfirmed;
+
+    @Column(name = "creation_date")
+    private LocalDate creationDate;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "artwork_tags", joinColumns = @JoinColumn(name = "artwork_id"))
+    @Column(name = "tag", nullable = false, length = 40)
+    private Set<String> tags = new LinkedHashSet<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -146,6 +161,32 @@ public class Artwork {
                 authenticityConfirmed
         );
     }
+
+    public static Artwork createDraft(
+        UUID id,
+        UUID artistId,
+        String artistName,
+        String title,
+        String medium,
+        String dimensions,
+        int yearCreated,
+        LocalDate creationDate,
+        BigDecimal priceEtb,
+        String category,
+        String description,
+        String imageUrl,
+        boolean authenticityConfirmed,
+        Set<String> tags
+    ) {
+        Artwork artwork = new Artwork(
+            id, artistId, artistName, title, medium, dimensions,
+            yearCreated, priceEtb, category, description, imageUrl,
+            LifecycleState.DRAFT, Visibility.PRIVATE, authenticityConfirmed
+        );
+        artwork.creationDate = creationDate;
+        artwork.tags.addAll(tags);
+        return artwork;
+}
 
     public void updatePrivateDraft(
             String artistName,
@@ -260,5 +301,11 @@ public class Artwork {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+    public LocalDate getCreationDate() {
+        return creationDate;
+    }
+    public Set<String> getTags() {
+        return tags;
     }
 }
