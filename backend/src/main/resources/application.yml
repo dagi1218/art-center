@@ -64,6 +64,12 @@ artcenter:
   storage:
     provider: ${MEDIA_STORAGE_PROVIDER:local}
     local-dir: ${MEDIA_LOCAL_DIR:./uploads}
+    max-file-bytes: ${MEDIA_MAX_FILE_BYTES:10485760}
+    cloudinary:
+      cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      api-key: ${CLOUDINARY_API_KEY:}
+      api-secret: ${CLOUDINARY_API_SECRET:}
+      folder-prefix: ${CLOUDINARY_FOLDER_PREFIX:artcenter-dev}
   sms:
     provider: ${SMS_PROVIDER:console}
   discovery:
