@@ -24,15 +24,18 @@ public class ArtistApplicationService {
 
     private final CurrentUserPort currentUserPort;
     private final ArtistApplicationRepository applicationRepository;
+    private final ArtistInvitationService invitationService;
     private final ApplicationEventPublisher eventPublisher;
 
     public ArtistApplicationService(
             CurrentUserPort currentUserPort,
             ArtistApplicationRepository applicationRepository,
+            ArtistInvitationService invitationService,
             ApplicationEventPublisher eventPublisher
     ) {
         this.currentUserPort = currentUserPort;
         this.applicationRepository = applicationRepository;
+        this.invitationService = invitationService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -77,6 +80,11 @@ public class ArtistApplicationService {
                     "Website URL must begin with http:// or https://.");
         }
 
+        String normalizedToken = trimToNull(request.invitationToken());
+        if (normalizedToken != null) {
+            invitationService.validateOrAcceptForApplication(normalizedToken, user);
+        }
+
         // Submitting an application keeps status=PENDING and never grants ARTIST privileges directly.
         ArtistApplication saved = applicationRepository.save(new ArtistApplication(
                 UUID.randomUUID(),
@@ -88,7 +96,7 @@ public class ArtistApplicationService {
                 normalizedUrls,
                 request.statement().trim(),
                 request.declarationsConfirmed(),
-                trimToNull(request.invitationToken())
+                normalizedToken
         ));
 
         eventPublisher.publishEvent(new ArtistApplicationSubmittedEvent(

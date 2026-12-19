@@ -17,6 +17,7 @@ import {
 } from "./schema";
 
 interface ArtistApplicationFormProps {
+  invitationToken?: string;
   onSuccess: (created: ArtistApplicationResponse) => void;
   onNotice: (message: string | null) => void;
 }
@@ -31,7 +32,11 @@ const VALID_FIELD_NAMES = new Set<keyof ApplicationFormValues>([
   "declarationsConfirmed",
 ]);
 
-export function ArtistApplicationForm({ onSuccess, onNotice }: ArtistApplicationFormProps) {
+export function ArtistApplicationForm({
+  invitationToken,
+  onSuccess,
+  onNotice,
+}: ArtistApplicationFormProps) {
   const [portfolioInput, setPortfolioInput] = useState("");
   const [portfolioInputError, setPortfolioInputError] = useState<string | null>(null);
   const [originalityChecked, setOriginalityChecked] = useState(false);
@@ -146,6 +151,7 @@ export function ArtistApplicationForm({ onSuccess, onNotice }: ArtistApplication
       statement: values.statement,
       portfolioUrls: values.portfolioUrls,
       declarationsConfirmed: values.declarationsConfirmed,
+      invitationToken: invitationToken || undefined,
     });
   }
 

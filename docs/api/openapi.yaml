@@ -361,9 +361,25 @@ paths:
           $ref: "#/components/responses/Conflict"
 
   /onboarding/artist/invitations:
+    get:
+      summary: List artist invitations issued by or addressed to caller (ART-26)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Invitation list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtistInvitationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     post:
       summary: Issue an artist onboarding invitation (ART-26)
-      description: Requires `ADMIN` or active `CURATOR` role. Records invitation and triggers notification.
+      description: Requires `ADMIN` or active `CURATOR` role. Records invitation, writes audit trail, and dispatches notification/email.
       x-required-roles: [ADMIN, CURATOR]
       tags: [Onboarding]
       security:
@@ -387,6 +403,34 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /onboarding/artist/invitations/{token}:
+    get:
+      summary: Inspect an artist invitation token (ART-26)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invitation details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistInvitationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /onboarding/artist/invitations/{token}/accept:
     post:
@@ -2444,18 +2488,31 @@ components:
 
     ArtistInvitationResponse:
       type: object
-      required: [id, inviteeEmail, status, expiresAt]
+      required: [id, token, inviteeEmail, invitedById, status, expiresAt, createdAt]
       properties:
         id:
           type: string
           format: uuid
+        token:
+          type: string
         inviteeEmail:
           type: string
           format: email
+        invitedById:
+          type: string
+          format: uuid
+        note:
+          type: string
         status:
           type: string
           enum: [ISSUED, ACCEPTED, EXPIRED, REVOKED]
         expiresAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: string
+          format: date-time
+        createdAt:
           type: string
           format: date-time
 

@@ -45,3 +45,22 @@ export interface ArtistApplicationResponse {
   submittedAt: string;
   reviewedAt?: string | null;
 }
+
+export type InvitationStatus = "ISSUED" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+
+export interface ArtistInvitationRequest {
+  inviteeEmail: string;
+  note?: string;
+}
+
+export interface ArtistInvitationResponse {
+  id: string;
+  token: string;
+  inviteeEmail: string;
+  invitedById: string;
+  note?: string | null;
+  status: InvitationStatus;
+  expiresAt: string;
+  acceptedAt?: string | null;
+  createdAt: string;
+}

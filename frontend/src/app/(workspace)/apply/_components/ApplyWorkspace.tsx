@@ -9,8 +9,13 @@ import { ApplyLifecycleSidebar } from "./ApplyLifecycleSidebar";
 import { ApplicationStatusCard } from "./ApplicationStatusCard";
 import { ArtistApplicationForm } from "./ArtistApplicationForm";
 import { ApplySkeleton } from "./ApplySkeleton";
+import { InvitationBanner } from "./InvitationBanner";
 
-export function ApplyWorkspace() {
+export function ApplyWorkspace({
+  initialInvitationToken,
+}: {
+  initialInvitationToken?: string;
+}) {
   const queryClient = useQueryClient();
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
@@ -45,7 +50,18 @@ export function ApplyWorkspace() {
             </div>
           )}
 
-          {isUnauthenticated && (
+          {initialInvitationToken && (
+            <InvitationBanner
+              token={initialInvitationToken}
+              onAccepted={() =>
+                setBannerMessage(
+                  "Invitation accepted. Complete and submit your artist application below.",
+                )
+              }
+            />
+          )}
+
+          {isUnauthenticated && !initialInvitationToken && (
             <div className="mb-8 glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="label text-accent">Sign in required to submit</p>
@@ -87,6 +103,7 @@ export function ApplyWorkspace() {
             <ApplicationStatusCard application={existingApplication} />
           ) : (
             <ArtistApplicationForm
+              invitationToken={initialInvitationToken}
               onNotice={setBannerMessage}
               onSuccess={(created) => {
                 queryClient.setQueryData(["onboarding", "artist", "application"], created);
