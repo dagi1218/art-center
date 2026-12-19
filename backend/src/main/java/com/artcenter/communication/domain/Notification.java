@@ -144,4 +144,29 @@ public class Notification {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
+    public void markRead(Instant now) {
+        if (!this.read) {
+            this.read = true;
+            this.readAt = now;
+        }
+    }
+
+    public void archive() {
+        this.archived = true;
+    }
+
+    public void unarchive() {
+        this.archived = false;
+    }
+
+    public void softDelete(Instant now) {
+        if (this.deletedAt == null) {
+            this.deletedAt = now;
+        }
+    }
 }
