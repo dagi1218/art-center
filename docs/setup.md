@@ -102,3 +102,10 @@ $env:SPRING_PROFILES_ACTIVE = "test"
 - **Email via Brevo SMTP (`ART-107`):** Set `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true`, `MAIL_USERNAME`, `MAIL_PASSWORD`.
 - **SMS OTP via AfroMessage (`ART-15`):** Set `SMS_PROVIDER=afromessage` and supply `AFROMESSAGE_API_KEY` and `AFROMESSAGE_SENDER_ID` (keep `console` locally so OTP codes print in backend logs).
 - **Google Sign-In (`ART-23`):** Supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+---
+
+## 6. Database Operations
+
+For schema migration workflow, database initialization, backup/restore, migration failure recovery, and credential handling, see the dedicated guide:
+
+- **[Database Operations](database.md)** — Flyway migration discipline, `pg_dump`/`pg_restore` backup & restore, out-of-order migration warning, and the `ddl-auto: validate` gate.
