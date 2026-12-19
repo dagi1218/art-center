@@ -308,4 +308,15 @@ public class Artwork {
     public Set<String> getTags() {
         return tags;
     }
+        /**
+     * Attaches a media reference to this artwork (ART-37). Keeps the current
+     * DRAFT/PRIVATE invariant untouched — the artwork must already be a private draft.
+     */
+    public void assignImageUrl(String imageUrl) {
+        ensurePrivateDraftInvariant();
+        if (imageUrl == null || imageUrl.isBlank()) {
+            throw new IllegalArgumentException("imageUrl must not be blank.");
+        }
+        this.imageUrl = imageUrl;
+    }
 }

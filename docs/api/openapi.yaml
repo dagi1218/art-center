@@ -1010,7 +1010,41 @@ paths:
   /artworks/{artworkId}/media:
     post:
       summary: Upload validated image/media file via MediaStoragePort (ART-37, ART-105)
-      description: Accepts JPEG/PNG/WebP up to 20MB.
+      description: Accepts JPEG/PNG/WebP up to 10MB.
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Media stored and attached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaAssetResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /artworks/{artworkId}/media:
+    post:
+      summary: Upload validated image/media file via MediaStoragePort (ART-37, ART-105)
+      description: Accepts JPEG/PNG/WebP up to 10MB.
       x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
@@ -1042,6 +1076,46 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /artworks/{artworkId}/media/{assetId}:
+    get:
+      summary: Fetch stored artwork media through the backend (ART-37)
+      description: >
+        Streams the stored media after authorization. Draft (PRIVATE) artwork
+        media is readable by the owning artist or an ADMIN only; published media
+        is public.
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Media bytes
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   # ---------------------------------------------------------------------------
   # DIRECT SALES & COMMISSIONS (com.artcenter.sales — Owner: Abelmekuria357)
   # ---------------------------------------------------------------------------
