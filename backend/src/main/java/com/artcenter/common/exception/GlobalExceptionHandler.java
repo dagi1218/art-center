@@ -1,15 +1,15 @@
-
 package com.artcenter.common.exception;
 
-import com.artcenter.communication.blocking.exception.UserBlockedException;
-import com.artcenter.communication.message.exception.ConversationAccessDeniedException;
-import com.artcenter.communication.message.exception.ConversationNotFoundException;
-import com.artcenter.communication.message.exception.InvalidMessageException;
+import com.artcenter.communication.domain.ConversationAccessDeniedException;
+import com.artcenter.communication.domain.ConversationNotFoundException;
+import com.artcenter.communication.domain.InvalidMessageException;
+import com.artcenter.communication.domain.UserBlockedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -19,11 +19,21 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * Centralizes validation, domain, and runtime error mapping across all modules.
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(DomainException.class)
+    public ResponseEntity<ApiError> handleDomain(
+            DomainException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(ex.getStatus(), ex.getCode(), ex.getMessage(), request);
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(
@@ -46,20 +56,20 @@ public class GlobalExceptionHandler {
         ));
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> handleUnreadable(
+            HttpMessageNotReadableException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.BAD_REQUEST, "MALFORMED_JSON", "Request body could not be parsed.", request);
+    }
+
     @ExceptionHandler(UserBlockedException.class)
     public ResponseEntity<ApiError> handleUserBlocked(
             UserBlockedException ex,
             HttpServletRequest request
     ) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiError(
-                Instant.now(),
-                HttpStatus.FORBIDDEN.value(),
-                "Forbidden",
-                "USER_BLOCKED",
-                ex.getMessage(),
-                request.getRequestURI(),
-                null
-        ));
+        return buildError(HttpStatus.FORBIDDEN, "USER_BLOCKED", ex.getMessage(), request);
     }
 
     @ExceptionHandler(ConversationNotFoundException.class)
@@ -67,12 +77,7 @@ public class GlobalExceptionHandler {
             ConversationNotFoundException ex,
             HttpServletRequest request
     ) {
-        return buildError(
-                HttpStatus.NOT_FOUND,
-                "CONVERSATION_NOT_FOUND",
-                ex.getMessage(),
-                request
-        );
+        return buildError(HttpStatus.NOT_FOUND, "CONVERSATION_NOT_FOUND", ex.getMessage(), request);
     }
 
     @ExceptionHandler(ConversationAccessDeniedException.class)
@@ -80,12 +85,7 @@ public class GlobalExceptionHandler {
             ConversationAccessDeniedException ex,
             HttpServletRequest request
     ) {
-        return buildError(
-                HttpStatus.FORBIDDEN,
-                "CONVERSATION_ACCESS_DENIED",
-                ex.getMessage(),
-                request
-        );
+        return buildError(HttpStatus.FORBIDDEN, "CONVERSATION_ACCESS_DENIED", ex.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidMessageException.class)
@@ -93,10 +93,19 @@ public class GlobalExceptionHandler {
             InvalidMessageException ex,
             HttpServletRequest request
     ) {
+        return buildError(HttpStatus.BAD_REQUEST, "INVALID_MESSAGE", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpected(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        log.error("Unhandled exception at {}", request.getRequestURI(), ex);
         return buildError(
-                HttpStatus.BAD_REQUEST,
-                "INVALID_MESSAGE",
-                ex.getMessage(),
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "INTERNAL_ERROR",
+                "An unexpected error occurred.",
                 request
         );
     }
@@ -116,25 +125,5 @@ public class GlobalExceptionHandler {
                 request.getRequestURI(),
                 null
         ));
-    }
-
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiError> handleUnexpected(
-            Exception ex,
-            HttpServletRequest request
-    ) {
-        log.error("Unhandled exception at {}", request.getRequestURI(), ex);
-
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
-                new ApiError(
-                        Instant.now(),
-                        HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                        "Internal Server Error",
-                        "INTERNAL_ERROR",
-                        "An unexpected error occurred.",
-                        request.getRequestURI(),
-                        null
-                )
-        );
     }
 }

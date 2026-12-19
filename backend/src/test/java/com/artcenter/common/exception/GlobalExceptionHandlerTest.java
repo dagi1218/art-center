@@ -1,7 +1,7 @@
 
 package com.artcenter.common.exception;
 
-import com.artcenter.communication.blocking.exception.UserBlockedException;
+import com.artcenter.communication.domain.UserBlockedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;

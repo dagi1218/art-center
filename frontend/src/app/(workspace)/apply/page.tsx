@@ -1,12 +1,14 @@
-import { PageScaffold } from "@/components/layout/PageScaffold";
+import { ApplyWorkspace } from "./_components/ApplyWorkspace";
 
-export default function ApplyPage() {
-  return (
-    <PageScaffold
-      kicker="Professional Onboarding"
-      title="Apply for verification"
-      description="Submit artist or curator authorization applications, respond to invitations, or register an institutional profile."
-      jiraHint="Connect to ART-25–ART-29 (artist onboarding) and ART-65–ART-67 (curator & institution applications)."
-    />
-  );
+export default async function ApplyPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ invitation?: string | string[] }>;
+}) {
+  const resolved = await searchParams;
+  const rawToken = Array.isArray(resolved.invitation)
+    ? resolved.invitation[0]
+    : resolved.invitation;
+
+  return <ApplyWorkspace initialInvitationToken={rawToken?.trim() || undefined} />;
 }

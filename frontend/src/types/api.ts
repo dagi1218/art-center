@@ -17,3 +17,123 @@ export interface ArtworkSummary {
   priceEtb: number;
   status: "Available" | "In auction" | "Reserved" | "Sold" | "Exhibited";
 }
+
+export type ApplicationStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface ArtistApplicationRequest {
+  displayName: string;
+  location?: string;
+  primaryMedium: string;
+  websiteUrl?: string;
+  statement: string;
+  portfolioUrls: string[];
+  declarationsConfirmed: boolean;
+  invitationToken?: string;
+}
+
+export interface ArtistApplicationResponse {
+  id: string;
+  applicantId: string;
+  status: ApplicationStatus;
+  displayName: string;
+  location?: string | null;
+  primaryMedium: string;
+  websiteUrl?: string | null;
+  portfolioUrls: string[];
+  statement: string;
+  reviewerNote?: string | null;
+  submittedAt: string;
+  reviewedAt?: string | null;
+}
+
+export type InvitationStatus = "ISSUED" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+
+export interface ArtistInvitationRequest {
+  inviteeEmail: string;
+  note?: string;
+}
+
+export interface ArtistInvitationResponse {
+  id: string;
+  token: string;
+  inviteeEmail: string;
+  invitedById: string;
+  note?: string | null;
+  status: InvitationStatus;
+  expiresAt: string;
+  acceptedAt?: string | null;
+  createdAt: string;
+}
+
+export type LifecycleState = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+export type Visibility = "PUBLIC" | "UNLISTED" | "PRIVATE";
+
+export interface ArtworkDraftDetail extends ArtworkSummary {
+  category?: string | null;
+  description?: string | null;
+  lifecycleState: LifecycleState;
+  visibility: Visibility;
+  authenticityConfirmed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdatePendingApplicationRequest {
+  displayName: string;
+  location?: string;
+  primaryMedium: string;
+  websiteUrl?: string;
+  statement: string;
+  portfolioUrls: string[];
+}
+
+export interface PrivateDraftRequest {
+  title: string;
+  medium: string;
+  dimensions: string;
+  year: number;
+  priceEtb: number;
+  category?: string;
+  description?: string;
+  imageUrl?: string;
+  authenticityConfirmed: boolean;
+}
+
+export interface PendingArtistWorkspaceResponse {
+  application: ArtistApplicationResponse;
+  privateDrafts: ArtworkDraftDetail[];
+  publishingAllowed: boolean;
+  adminView: boolean;
+}
+
+export type InstitutionType =
+  | "GALLERY"
+  | "MUSEUM"
+  | "ART_SPACE"
+  | "FOUNDATION"
+  | "CULTURAL_CENTER";
+
+export type VerificationStatus = "UNVERIFIED" | "PENDING" | "VERIFIED" | "REVOKED";
+
+export interface InstitutionRequest {
+  name: string;
+  institutionType?: InstitutionType;
+  location: string;
+  description: string;
+  websiteUrl?: string;
+}
+
+export interface InstitutionProfile {
+  id: string;
+  name: string;
+  institutionType: InstitutionType;
+  location: string;
+  description: string;
+  websiteUrl?: string | null;
+  verificationStatus: VerificationStatus;
+  verifiedPrivilegesEnabled: boolean;
+  canManage: boolean;
+  createdById: string;
+  createdAt: string;
+  updatedAt: string;
+}

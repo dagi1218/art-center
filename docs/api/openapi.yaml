@@ -335,8 +335,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     patch:
-      summary: Update or resubmit a rejected artist application (ART-27, ART-29)
-      description: Permitted when application status is `PENDING` or `REJECTED` (transitions `REJECTED` back to `PENDING` while preserving prior decision history).
+      summary: Update pending artist application or resubmit a rejected one (ART-27, ART-29)
+      description: Permitted when application status is `PENDING` (updates professional profile fields without granting `ARTIST` role) or `REJECTED` (ART-29).
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -345,7 +345,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ArtistApplicationRequest"
+              $ref: "#/components/schemas/UpdatePendingApplicationRequest"
       responses:
         "200":
           description: Application updated / resubmitted
@@ -357,13 +357,31 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
 
   /onboarding/artist/invitations:
+    get:
+      summary: List artist invitations issued by or addressed to caller (ART-26)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Invitation list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtistInvitationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     post:
       summary: Issue an artist onboarding invitation (ART-26)
-      description: Requires `ADMIN` or active `CURATOR` role. Records invitation and triggers notification.
+      description: Requires `ADMIN` or active `CURATOR` role. Records invitation, writes audit trail, and dispatches notification/email.
       x-required-roles: [ADMIN, CURATOR]
       tags: [Onboarding]
       security:
@@ -387,6 +405,34 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /onboarding/artist/invitations/{token}:
+    get:
+      summary: Inspect an artist invitation token (ART-26)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invitation details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistInvitationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /onboarding/artist/invitations/{token}/accept:
     post:
@@ -434,9 +480,39 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /onboarding/artist/workspace/{applicantId}:
+    get:
+      summary: Inspect a pending applicant's workspace (owner or ADMIN only, ART-27)
+      description: Restricted to the pending applicant owner or authorized administrators. Never exposes public publication controls.
+      x-required-roles: [ADMIN]
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: applicantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Pending applicant workspace summary and private drafts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingArtistWorkspaceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /onboarding/artist/workspace/drafts:
     post:
       summary: Create a private artwork draft inside pending workspace (ART-27)
+      description: Locked to `lifecycleState = DRAFT` and `visibility = PRIVATE`; publication attempts return 403.
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -452,13 +528,70 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ArtworkSummary"
+                $ref: "#/components/schemas/ArtworkDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /onboarding/artist/workspace/drafts/{draftId}:
+    patch:
+      summary: Update a private artwork draft inside pending workspace (ART-27)
+      description: Locked to the owning pending applicant and `DRAFT` + `PRIVATE` state.
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateArtworkRequest"
+      responses:
+        "200":
+          description: Private draft updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Delete a private artwork draft inside pending workspace (ART-27)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Private draft deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /onboarding/artist/reinstatement:
     post:
@@ -504,6 +637,25 @@ paths:
           $ref: "#/components/responses/Conflict"
 
   /institutions:
+    get:
+      summary: List institutional profiles (ART-67)
+      tags: [Onboarding]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [UNVERIFIED, PENDING, VERIFIED, REVOKED]
+      responses:
+        "200":
+          description: Matching institutional profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstitutionProfile"
     post:
       summary: Create a gallery or institutional profile in UNVERIFIED state (ART-67)
       x-requires-verified-contact: true
@@ -525,6 +677,28 @@ paths:
                 $ref: "#/components/schemas/InstitutionProfile"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /institutions/mine:
+    get:
+      summary: List institutions managed by authenticated representative (ART-67)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Representative's institutional profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstitutionProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -1748,6 +1922,24 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /conversations/archived:
+    get:
+      summary: List archived direct conversations for authenticated user (ART-89)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Archived conversation list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConversationSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /conversations/{conversationId}/archive:
     post:
       summary: Archive conversation in caller's personal inbox (ART-89)
@@ -1759,6 +1951,32 @@ paths:
       responses:
         "200":
           description: Conversation archived for current user
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      summary: Archive conversation in caller's personal inbox (ART-10 / ART-89)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "204":
+          description: Conversation archived for current user
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /conversations/{conversationId}/unarchive:
+    patch:
+      summary: Restore archived conversation in caller's personal inbox (ART-10 / ART-89)
+      tags: [Communication]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "204":
+          description: Conversation restored for current user
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -2418,7 +2636,7 @@ components:
 
     ArtistApplicationRequest:
       type: object
-      required: [displayName, primaryMedium, statement, portfolioUrls]
+      required: [displayName, primaryMedium, statement, portfolioUrls, declarationsConfirmed]
       properties:
         displayName:
           type: string
@@ -2434,6 +2652,10 @@ components:
           type: string
           maxLength: 120
           example: Addis Ababa, Ethiopia
+        websiteUrl:
+          type: string
+          maxLength: 500
+          example: https://instagram.com/selamawit.studio
         statement:
           type: string
           minLength: 30
@@ -2445,7 +2667,10 @@ components:
           maxItems: 10
           items:
             type: string
-            format: uri
+          example: ["https://portfolio.example.com/work-1"]
+        declarationsConfirmed:
+          type: boolean
+          example: true
         invitationToken:
           type: string
 
@@ -2464,7 +2689,11 @@ components:
           enum: [PENDING, APPROVED, REJECTED]
         displayName:
           type: string
+        location:
+          type: string
         primaryMedium:
+          type: string
+        websiteUrl:
           type: string
         statement:
           type: string
@@ -2495,31 +2724,80 @@ components:
 
     ArtistInvitationResponse:
       type: object
-      required: [id, inviteeEmail, status, expiresAt]
+      required: [id, token, inviteeEmail, invitedById, status, expiresAt, createdAt]
       properties:
         id:
           type: string
           format: uuid
+        token:
+          type: string
         inviteeEmail:
           type: string
           format: email
+        invitedById:
+          type: string
+          format: uuid
+        note:
+          type: string
         status:
           type: string
           enum: [ISSUED, ACCEPTED, EXPIRED, REVOKED]
         expiresAt:
           type: string
           format: date-time
+        acceptedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    UpdatePendingApplicationRequest:
+      type: object
+      required: [displayName, primaryMedium, statement, portfolioUrls]
+      properties:
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        location:
+          type: string
+          maxLength: 120
+        primaryMedium:
+          type: string
+          minLength: 2
+          maxLength: 80
+        websiteUrl:
+          type: string
+          maxLength: 500
+        statement:
+          type: string
+          minLength: 30
+          maxLength: 2000
+        portfolioUrls:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 500
 
     PendingArtistWorkspaceResponse:
       type: object
-      required: [application, privateDrafts]
+      required: [application, privateDrafts, publishingAllowed, adminView]
       properties:
         application:
           $ref: "#/components/schemas/ArtistApplicationResponse"
         privateDrafts:
           type: array
           items:
-            $ref: "#/components/schemas/ArtworkSummary"
+            $ref: "#/components/schemas/ArtworkDetail"
+        publishingAllowed:
+          type: boolean
+          default: false
+        adminView:
+          type: boolean
+          default: false
 
     ReinstatementRequest:
       type: object
@@ -2551,6 +2829,10 @@ components:
           minLength: 2
           maxLength: 150
           example: Entoto Contemporary Space
+        institutionType:
+          type: string
+          enum: [GALLERY, MUSEUM, ART_SPACE, FOUNDATION, CULTURAL_CENTER]
+          default: GALLERY
         location:
           type: string
           minLength: 2
@@ -2563,25 +2845,43 @@ components:
         websiteUrl:
           type: string
           format: uri
+          maxLength: 500
 
     InstitutionProfile:
       type: object
-      required: [id, name, location, verificationStatus]
+      required: [id, name, institutionType, location, description, verificationStatus, verifiedPrivilegesEnabled, canManage]
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
+        institutionType:
+          type: string
+          enum: [GALLERY, MUSEUM, ART_SPACE, FOUNDATION, CULTURAL_CENTER]
         location:
           type: string
         description:
           type: string
         websiteUrl:
           type: string
+          nullable: true
         verificationStatus:
           type: string
           enum: [UNVERIFIED, PENDING, VERIFIED, REVOKED]
+        verifiedPrivilegesEnabled:
+          type: boolean
+        canManage:
+          type: boolean
+        createdById:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
 
     ArtistPublicProfile:
       type: object
@@ -2647,10 +2947,18 @@ components:
           example: 48000
         category:
           type: string
+          maxLength: 80
           example: Painting
         description:
           type: string
           maxLength: 2500
+        imageUrl:
+          type: string
+          maxLength: 500
+          example: /images/artworks/art-01.jpg
+        authenticityConfirmed:
+          type: boolean
+          default: false
 
     ArtworkSummary:
       type: object
@@ -2690,6 +2998,8 @@ components:
         - $ref: "#/components/schemas/ArtworkSummary"
         - type: object
           properties:
+            category:
+              type: string
             description:
               type: string
             lifecycleState:
@@ -2700,6 +3010,12 @@ components:
               enum: [PUBLIC, UNLISTED, PRIVATE]
             authenticityConfirmed:
               type: boolean
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
 
     ArtworkPage:
       type: object
@@ -3126,6 +3442,17 @@ components:
           type: string
           minLength: 20
           maxLength: 2000
+
+    BlockedUserResponse:
+      type: object
+      required: [userId, blockedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        blockedAt:
+          type: string
+          format: date-time
 
     ConversationSummary:
       type: object
