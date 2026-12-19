@@ -137,3 +137,34 @@ export interface InstitutionProfile {
   createdAt: string;
   updatedAt: string;
 }
+
+export type NotificationCategory =
+  | "MESSAGES"
+  | "TRANSACTIONS"
+  | "AUCTIONS"
+  | "EXHIBITIONS"
+  | "FOLLOWED_ACCOUNTS"
+  | "MODERATION"
+  | "SECURITY";
+
+export interface NotificationItem {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  body?: string | null;
+  read: boolean;
+  archived: boolean;
+  sourceEventType: string;
+  sourceEventId: string;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPageResponse {
+  items: NotificationItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  unreadCount: number;
+}

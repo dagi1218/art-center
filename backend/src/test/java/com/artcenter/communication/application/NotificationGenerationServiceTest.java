@@ -1,0 +1,148 @@
+package com.artcenter.communication.application;
+
+import com.artcenter.communication.domain.Notification;
+import com.artcenter.communication.domain.NotificationCategory;
+import com.artcenter.communication.infrastructure.NotificationRepository;
+import com.artcenter.identity.domain.UserAccount;
+import com.artcenter.identity.infrastructure.UserAccountRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@ActiveProfiles("test")
+class NotificationGenerationServiceTest {
+
+    @Autowired
+    private NotificationGenerationPort notificationGenerationPort;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
+
+    @Autowired
+    private UserAccountRepository userAccountRepository;
+
+    private final List<UUID> createdUserIds = new ArrayList<>();
+
+    @AfterEach
+    void cleanUp() {
+        for (UUID userId : createdUserIds) {
+            notificationRepository.deleteAll(
+                    notificationRepository.findAllByRecipientIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId)
+            );
+            userAccountRepository.deleteById(userId);
+        }
+        createdUserIds.clear();
+    }
+
+    private UserAccount createPersistedUser(String prefix) {
+        UUID id = UUID.randomUUID();
+        UserAccount user = userAccountRepository.save(new UserAccount(
+                id,
+                prefix + "-" + id.toString().substring(0, 8) + "@example.com",
+                "+2519" + Math.abs(id.hashCode() % 100000000 + 10000000),
+                "Test",
+                "Recipient",
+                true,
+                true,
+                "ACTIVE"
+        ));
+        createdUserIds.add(user.getId());
+        return user;
+    }
+
+    @Test
+    void generatesNotificationsForAllSevenSrsCategories() {
+        UserAccount recipient = createPersistedUser("allcat");
+
+        for (NotificationCategory category : NotificationCategory.values()) {
+            Optional<UUID> id = notificationGenerationPort.generate(new GenerateNotificationCommand(
+                    recipient.getId(),
+                    category,
+                    "Update in " + category.name(),
+                    "Safe event summary for " + category.name(),
+                    "EVENT_" + category.name(),
+                    UUID.randomUUID().toString()
+            ));
+            assertThat(id).isPresent();
+        }
+
+        List<Notification> saved = notificationRepository
+                .findAllByRecipientIdAndDeletedAtIsNullOrderByCreatedAtDesc(recipient.getId());
+        assertThat(saved).hasSize(NotificationCategory.values().length);
+        assertThat(saved)
+                .extracting(Notification::getCategory)
+                .containsExactlyInAnyOrder(NotificationCategory.values());
+    }
+
+    @Test
+    void preventsDuplicateLogicalNotificationsOnRetry() {
+        UserAccount recipient = createPersistedUser("dedupe");
+        String eventId = UUID.randomUUID().toString();
+        GenerateNotificationCommand command = new GenerateNotificationCommand(
+                recipient.getId(),
+                NotificationCategory.TRANSACTIONS,
+                "Purchase confirmation",
+                "Your artwork purchase was confirmed.",
+                "SALE_CONFIRMED",
+                eventId
+        );
+
+        Optional<UUID> first = notificationGenerationPort.generate(command);
+        Optional<UUID> duplicateRetry = notificationGenerationPort.generate(command);
+
+        assertThat(first).isPresent();
+        assertThat(duplicateRetry).isEmpty();
+        assertThat(notificationRepository
+                .findAllByRecipientIdAndDeletedAtIsNullOrderByCreatedAtDesc(recipient.getId()))
+                .hasSize(1);
+    }
+
+    @Test
+    void allowsSameSourceEventIdForDistinctRecipients() {
+        UserAccount first = createPersistedUser("first");
+        UserAccount second = createPersistedUser("second");
+        String sharedEventId = UUID.randomUUID().toString();
+
+        assertThat(notificationGenerationPort.generate(new GenerateNotificationCommand(
+                first.getId(),
+                NotificationCategory.EXHIBITIONS,
+                "Exhibition opening",
+                "An exhibition you are part of is now published.",
+                "EXHIBITION_PUBLISHED",
+                sharedEventId
+        ))).isPresent();
+
+        assertThat(notificationGenerationPort.generate(new GenerateNotificationCommand(
+                second.getId(),
+                NotificationCategory.EXHIBITIONS,
+                "Exhibition opening",
+                "An exhibition you are part of is now published.",
+                "EXHIBITION_PUBLISHED",
+                sharedEventId
+        ))).isPresent();
+    }
+
+    @Test
+    void skipsUnknownRecipientWithoutThrowing() {
+        Optional<UUID> result = notificationGenerationPort.generate(new GenerateNotificationCommand(
+                UUID.randomUUID(),
+                NotificationCategory.SECURITY,
+                "Security notice",
+                "Account update notice.",
+                "SECURITY_EVENT",
+                UUID.randomUUID().toString()
+        ));
+
+        assertThat(result).isEmpty();
+    }
+}

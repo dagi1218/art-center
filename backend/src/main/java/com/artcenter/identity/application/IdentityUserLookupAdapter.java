@@ -1,8 +1,10 @@
 package com.artcenter.identity.application;
 
+import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
 import org.springframework.stereotype.Component;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -20,5 +22,13 @@ public class IdentityUserLookupAdapter implements UserLookupPort {
     @Override
     public boolean existsById(UUID userId) {
         return userId != null && userAccountRepository.existsById(userId);
+    }
+
+    @Override
+    public Optional<UUID> findUserIdByEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return Optional.empty();
+        }
+        return userAccountRepository.findByEmailIgnoreCase(email.trim()).map(UserAccount::getId);
     }
 }

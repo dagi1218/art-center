@@ -8,8 +8,13 @@ from app.core.config import get_settings
 def verify_internal_token(
     x_internal_token: str | None = Header(default=None, alias="X-Internal-Token"),
 ) -> None:
-    """Enforce internal-service authentication between Spring Boot and Discovery (ART-108)."""
+    """Enforce internal-service authentication between Spring Boot and Discovery (ART-106)."""
     expected = get_settings().discovery_internal_token
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Internal service authentication is not configured.",
+        )
     if not x_internal_token or not secrets.compare_digest(x_internal_token, expected):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
