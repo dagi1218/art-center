@@ -105,3 +105,35 @@ export interface PendingArtistWorkspaceResponse {
   publishingAllowed: boolean;
   adminView: boolean;
 }
+
+export type InstitutionType =
+  | "GALLERY"
+  | "MUSEUM"
+  | "ART_SPACE"
+  | "FOUNDATION"
+  | "CULTURAL_CENTER";
+
+export type VerificationStatus = "UNVERIFIED" | "PENDING" | "VERIFIED" | "REVOKED";
+
+export interface InstitutionRequest {
+  name: string;
+  institutionType?: InstitutionType;
+  location: string;
+  description: string;
+  websiteUrl?: string;
+}
+
+export interface InstitutionProfile {
+  id: string;
+  name: string;
+  institutionType: InstitutionType;
+  location: string;
+  description: string;
+  websiteUrl?: string | null;
+  verificationStatus: VerificationStatus;
+  verifiedPrivilegesEnabled: boolean;
+  canManage: boolean;
+  createdById: string;
+  createdAt: string;
+  updatedAt: string;
+}

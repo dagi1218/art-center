@@ -637,6 +637,25 @@ paths:
           $ref: "#/components/responses/Conflict"
 
   /institutions:
+    get:
+      summary: List institutional profiles (ART-67)
+      tags: [Onboarding]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [UNVERIFIED, PENDING, VERIFIED, REVOKED]
+      responses:
+        "200":
+          description: Matching institutional profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstitutionProfile"
     post:
       summary: Create a gallery or institutional profile in UNVERIFIED state (ART-67)
       x-requires-verified-contact: true
@@ -658,6 +677,28 @@ paths:
                 $ref: "#/components/schemas/InstitutionProfile"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /institutions/mine:
+    get:
+      summary: List institutions managed by authenticated representative (ART-67)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Representative's institutional profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstitutionProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -2682,6 +2723,10 @@ components:
           minLength: 2
           maxLength: 150
           example: Entoto Contemporary Space
+        institutionType:
+          type: string
+          enum: [GALLERY, MUSEUM, ART_SPACE, FOUNDATION, CULTURAL_CENTER]
+          default: GALLERY
         location:
           type: string
           minLength: 2
@@ -2694,25 +2739,43 @@ components:
         websiteUrl:
           type: string
           format: uri
+          maxLength: 500
 
     InstitutionProfile:
       type: object
-      required: [id, name, location, verificationStatus]
+      required: [id, name, institutionType, location, description, verificationStatus, verifiedPrivilegesEnabled, canManage]
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
+        institutionType:
+          type: string
+          enum: [GALLERY, MUSEUM, ART_SPACE, FOUNDATION, CULTURAL_CENTER]
         location:
           type: string
         description:
           type: string
         websiteUrl:
           type: string
+          nullable: true
         verificationStatus:
           type: string
           enum: [UNVERIFIED, PENDING, VERIFIED, REVOKED]
+        verifiedPrivilegesEnabled:
+          type: boolean
+        canManage:
+          type: boolean
+        createdById:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
 
     ArtistPublicProfile:
       type: object

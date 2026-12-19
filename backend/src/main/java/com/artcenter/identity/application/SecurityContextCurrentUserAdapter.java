@@ -47,6 +47,19 @@ public class SecurityContextCurrentUserAdapter implements CurrentUserPort {
                         "Authenticated account could not be resolved."
                 ));
 
+        return toSummary(user);
+    }
+
+    @Override
+    public Optional<AuthenticatedUserSummary> findCurrentUser() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return Optional.empty();
+        }
+        return resolveUser(auth.getName()).map(this::toSummary);
+    }
+
+    private AuthenticatedUserSummary toSummary(UserAccount user) {
         Set<String> activeRoles = userRoleRepository
                 .findAllByUserIdAndAuthorizationState(user.getId(), "ACTIVE")
                 .stream()

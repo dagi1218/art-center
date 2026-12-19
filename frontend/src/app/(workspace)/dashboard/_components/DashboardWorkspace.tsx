@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArtistInvitationsPanel } from "./ArtistInvitationsPanel";
+import { InstitutionProfilesPanel } from "./InstitutionProfilesPanel";
 import { PendingArtistWorkspacePanel } from "./PendingArtistWorkspacePanel";
 
-type DashboardTab = "pending-workspace" | "invitations";
+type DashboardTab = "pending-workspace" | "institutions" | "invitations";
 
 export function DashboardWorkspace() {
   const [activeTab, setActiveTab] = useState<DashboardTab>("pending-workspace");
@@ -46,6 +47,15 @@ export function DashboardWorkspace() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "institutions"}
+          onClick={() => setActiveTab("institutions")}
+          className={activeTab === "institutions" ? "btn btn-ink" : "btn btn-line"}
+        >
+          Institutional Profiles
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "invitations"}
           onClick={() => setActiveTab("invitations")}
           className={activeTab === "invitations" ? "btn btn-ink" : "btn btn-line"}
@@ -56,6 +66,8 @@ export function DashboardWorkspace() {
 
       {activeTab === "pending-workspace" ? (
         <PendingArtistWorkspacePanel />
+      ) : activeTab === "institutions" ? (
+        <InstitutionProfilesPanel />
       ) : (
         <ArtistInvitationsPanel />
       )}
