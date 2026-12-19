@@ -113,3 +113,18 @@ def test_similarity_ranks_matching_histogram_highest() -> None:
     assert len(matches) == 2
     assert matches[0].artwork_id == "aw-gold"
     assert matches[0].score > matches[1].score
+
+
+def test_prod_env_rejects_dev_default_token(monkeypatch) -> None:
+    monkeypatch.setenv("DISCOVERY_ENV", "prod")
+    monkeypatch.setenv("DISCOVERY_INTERNAL_TOKEN", "dev-internal-token-change-me")
+    get_settings.cache_clear()
+    try:
+        response = client.post(
+            "/v1/recommendations",
+            headers={"X-Internal-Token": "dev-internal-token-change-me"},
+            json={"userId": "u1", "candidateArtworkIds": ["aw01"]},
+        )
+        assert response.status_code == 503
+    finally:
+        get_settings.cache_clear()
