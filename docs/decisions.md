@@ -14,7 +14,7 @@
 | **Database** | PostgreSQL 17 (`postgres:17-alpine` in Docker Compose) | Certified Flyway/Hibernate compatibility and strong transactional guarantees. |
 | **Discovery Service** | Python 3.12 + FastAPI + Pydantic v2 behind `X-Internal-Token` with PostgreSQL fallback | Lightweight CPU-friendly baseline; non-blocking if service is down. |
 | **External Services** | Cloudinary (`MediaStoragePort` + local fallback), Mailpit (dev) / Brevo SMTP (demo), `SmsSenderPort` (console dev / AfroMessage live) | Zero-cost local dev without blocking on live vendor credentials. |
-
+| **External Media Storage** | **Cloudinary** (`CloudinaryMediaStorageAdapter` via `MediaStoragePort`, `artcenter.storage.provider=cloudinary`; local fallback `LocalMediaStorageAdapter` for dev) | Decided provider for artwork/supporting-file media (ART-37, FR-AWK-005). Cloudinary's `authenticated` delivery type keeps private/draft media non-public by default. **Supabase Storage deferred** — the `MediaStoragePort` abstraction + `@ConditionalOnProperty` selector keep the provider pluggable. Credentials via `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` env vars, never committed. 10 MB per-file cap (Cloudinary plan limit). |
 ---
 
 ## Pending Consistency Refinements (`ART-118`)
