@@ -31,6 +31,9 @@ spring:
           auth: ${MAIL_SMTP_AUTH:false}
           starttls:
             enable: ${MAIL_SMTP_STARTTLS:false}
+          connectiontimeout: ${MAIL_CONNECTION_TIMEOUT_MS:5000}
+          timeout: ${MAIL_READ_TIMEOUT_MS:5000}
+          writetimeout: ${MAIL_WRITE_TIMEOUT_MS:5000}
   servlet:
     multipart:
       max-file-size: 20MB
@@ -72,6 +75,11 @@ artcenter:
       folder-prefix: ${CLOUDINARY_FOLDER_PREFIX:artcenter-dev}
   sms:
     provider: ${SMS_PROVIDER:console}
+  mail:
+    provider: ${MAIL_PROVIDER:smtp}
+    from-address: ${MAIL_FROM:no-reply@artcenter.local}
+    from-name: ${MAIL_FROM_NAME:ArtCenter}
+    reply-to: ${MAIL_REPLY_TO:}
   discovery:
     base-url: ${DISCOVERY_URL:http://localhost:8001}
     internal-token: ${DISCOVERY_INTERNAL_TOKEN:dev-internal-token-change-me}

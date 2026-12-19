@@ -99,7 +99,7 @@ $env:SPRING_PROFILES_ACTIVE = "test"
 ## 5. Switching External Providers for Demo / Production
 
 - **Media Storage (`ART-105`):** Set `MEDIA_STORAGE_PROVIDER=cloudinary` plus `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
-- **Email via Brevo SMTP (`ART-107`):** Set `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true`, `MAIL_USERNAME`, `MAIL_PASSWORD`.
+- **Email via Brevo SMTP (`ART-107`):** Set `MAIL_PROVIDER=smtp`, `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true`, `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_FROM` (or set `MAIL_PROVIDER=console` for offline testing). See **[External Email Delivery](email.md)** for full provider setup and template details.
 - **SMS OTP via AfroMessage (`ART-15`):** Set `SMS_PROVIDER=afromessage` and supply `AFROMESSAGE_API_KEY` and `AFROMESSAGE_SENDER_ID` (keep `console` locally so OTP codes print in backend logs).
 - **Google Sign-In (`ART-23`):** Supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 ---
