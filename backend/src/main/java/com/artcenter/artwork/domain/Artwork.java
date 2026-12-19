@@ -1,0 +1,264 @@
+package com.artcenter.artwork.domain;
+
+import com.artcenter.common.exception.DomainException;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import org.springframework.http.HttpStatus;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Canonical artwork domain entity supporting private pending-artist drafts (ART-27)
+ * and upcoming studio/catalog workflows (ART-3).
+ */
+@Entity
+@Table(name = "artworks")
+public class Artwork {
+
+    @Id
+    private UUID id;
+
+    @Column(name = "artist_id", nullable = false)
+    private UUID artistId;
+
+    @Column(name = "artist_name", nullable = false, length = 120)
+    private String artistName;
+
+    @Column(nullable = false, length = 160)
+    private String title;
+
+    @Column(nullable = false, length = 80)
+    private String medium;
+
+    @Column(nullable = false, length = 80)
+    private String dimensions;
+
+    @Column(name = "year_created", nullable = false)
+    private int yearCreated;
+
+    @Column(name = "price_etb", nullable = false, precision = 14, scale = 2)
+    private BigDecimal priceEtb;
+
+    @Column(length = 80)
+    private String category;
+
+    @Column(length = 2500)
+    private String description;
+
+    @Column(name = "image_url", nullable = false, length = 500)
+    private String imageUrl;
+
+    @Column(name = "commercial_status", nullable = false, length = 32)
+    private String commercialStatus = "Available";
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lifecycle_state", nullable = false, length = 32)
+    private LifecycleState lifecycleState = LifecycleState.DRAFT;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private Visibility visibility = Visibility.PRIVATE;
+
+    @Column(name = "authenticity_confirmed", nullable = false)
+    private boolean authenticityConfirmed;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected Artwork() {
+    }
+
+    private Artwork(
+            UUID id,
+            UUID artistId,
+            String artistName,
+            String title,
+            String medium,
+            String dimensions,
+            int yearCreated,
+            BigDecimal priceEtb,
+            String category,
+            String description,
+            String imageUrl,
+            LifecycleState lifecycleState,
+            Visibility visibility,
+            boolean authenticityConfirmed
+    ) {
+        this.id = id;
+        this.artistId = artistId;
+        this.artistName = artistName;
+        this.title = title;
+        this.medium = medium;
+        this.dimensions = dimensions;
+        this.yearCreated = yearCreated;
+        this.priceEtb = priceEtb;
+        this.category = category;
+        this.description = description;
+        this.imageUrl = imageUrl;
+        this.commercialStatus = "Available";
+        this.lifecycleState = lifecycleState;
+        this.visibility = visibility;
+        this.authenticityConfirmed = authenticityConfirmed;
+    }
+
+    /**
+     * Creates a private staged draft locked to DRAFT + PRIVATE so pending applicants cannot publish.
+     */
+    public static Artwork createPrivateDraft(
+            UUID id,
+            UUID artistId,
+            String artistName,
+            String title,
+            String medium,
+            String dimensions,
+            int yearCreated,
+            BigDecimal priceEtb,
+            String category,
+            String description,
+            String imageUrl,
+            boolean authenticityConfirmed
+    ) {
+        return new Artwork(
+                id,
+                artistId,
+                artistName,
+                title,
+                medium,
+                dimensions,
+                yearCreated,
+                priceEtb,
+                category,
+                description,
+                imageUrl,
+                LifecycleState.DRAFT,
+                Visibility.PRIVATE,
+                authenticityConfirmed
+        );
+    }
+
+    public void updatePrivateDraft(
+            String artistName,
+            String title,
+            String medium,
+            String dimensions,
+            int yearCreated,
+            BigDecimal priceEtb,
+            String category,
+            String description,
+            String imageUrl,
+            boolean authenticityConfirmed
+    ) {
+        ensurePrivateDraftInvariant();
+        this.artistName = artistName;
+        this.title = title;
+        this.medium = medium;
+        this.dimensions = dimensions;
+        this.yearCreated = yearCreated;
+        this.priceEtb = priceEtb;
+        this.category = category;
+        this.description = description;
+        this.imageUrl = imageUrl;
+        this.authenticityConfirmed = authenticityConfirmed;
+    }
+
+    public void ensurePrivateDraftInvariant() {
+        if (this.lifecycleState != LifecycleState.DRAFT || this.visibility != Visibility.PRIVATE) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "DRAFT_PUBLICATION_LOCKED",
+                    "Only private DRAFT artworks can be modified inside the pending artist workspace."
+            );
+        }
+    }
+
+    @PrePersist
+    void onCreate() {
+        Instant now = Instant.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getArtistId() {
+        return artistId;
+    }
+
+    public String getArtistName() {
+        return artistName;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public String getMedium() {
+        return medium;
+    }
+
+    public String getDimensions() {
+        return dimensions;
+    }
+
+    public int getYearCreated() {
+        return yearCreated;
+    }
+
+    public BigDecimal getPriceEtb() {
+        return priceEtb;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public String getCommercialStatus() {
+        return commercialStatus;
+    }
+
+    public LifecycleState getLifecycleState() {
+        return lifecycleState;
+    }
+
+    public Visibility getVisibility() {
+        return visibility;
+    }
+
+    public boolean isAuthenticityConfirmed() {
+        return authenticityConfirmed;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+}

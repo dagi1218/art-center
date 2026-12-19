@@ -171,4 +171,23 @@ public class ArtistApplication {
     public Instant getReviewedAt() {
         return reviewedAt;
     }
+
+    public void updatePendingDetails(
+            String displayName,
+            String location,
+            String primaryMedium,
+            String websiteUrl,
+            List<String> portfolioUrls,
+            String statement
+    ) {
+        if (this.status != ApplicationStatus.PENDING) {
+            throw new IllegalStateException("Only PENDING artist applications can be updated in the pending workspace.");
+        }
+        this.displayName = displayName;
+        this.location = location;
+        this.primaryMedium = primaryMedium;
+        this.websiteUrl = websiteUrl;
+        this.portfolioUrls = portfolioUrls == null ? List.of() : List.copyOf(portfolioUrls);
+        this.statement = statement;
+    }
 }

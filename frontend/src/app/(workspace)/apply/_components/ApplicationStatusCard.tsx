@@ -75,7 +75,7 @@ export function ApplicationStatusCard({
 
       <div className="flex flex-wrap gap-3 pt-2">
         <Link href="/dashboard" className="btn btn-ink">
-          Go to dashboard
+          {application.status === "PENDING" ? "Open pending workspace" : "Go to dashboard"}
         </Link>
         <Link href="/explore" className="btn btn-line">
           Explore artworks

@@ -1,9 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { ArtistInvitationsPanel } from "./ArtistInvitationsPanel";
+import { PendingArtistWorkspacePanel } from "./PendingArtistWorkspacePanel";
+
+type DashboardTab = "pending-workspace" | "invitations";
 
 export function DashboardWorkspace() {
+  const [activeTab, setActiveTab] = useState<DashboardTab>("pending-workspace");
+
   return (
     <main className="pt-[110px] pb-24 mx-auto max-w-[1440px] px-5 md:px-10 min-h-[75vh] space-y-10">
       <div className="flex flex-wrap items-end justify-between gap-6">
@@ -13,8 +19,8 @@ export function DashboardWorkspace() {
             Role-based dashboard
           </h1>
           <p className="mt-3 max-w-2xl opacity-75 text-lg leading-relaxed">
-            Manage onboarding invitations, artist authorization status, studio drafts, and upcoming
-            workspace modules.
+            Manage pending artist staging drafts, applicant dossier updates, and onboarding
+            invitations within your authorized role boundary.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -27,7 +33,32 @@ export function DashboardWorkspace() {
         </div>
       </div>
 
-      <ArtistInvitationsPanel />
+      <div className="flex flex-wrap gap-2 border-b rule pb-4" role="tablist" aria-label="Dashboard sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "pending-workspace"}
+          onClick={() => setActiveTab("pending-workspace")}
+          className={activeTab === "pending-workspace" ? "btn btn-ink" : "btn btn-line"}
+        >
+          Pending Artist Workspace
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "invitations"}
+          onClick={() => setActiveTab("invitations")}
+          className={activeTab === "invitations" ? "btn btn-ink" : "btn btn-line"}
+        >
+          Onboarding Invitations
+        </button>
+      </div>
+
+      {activeTab === "pending-workspace" ? (
+        <PendingArtistWorkspacePanel />
+      ) : (
+        <ArtistInvitationsPanel />
+      )}
     </main>
   );
 }

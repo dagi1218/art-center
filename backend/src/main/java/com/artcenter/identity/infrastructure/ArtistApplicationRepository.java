@@ -10,5 +10,7 @@ import java.util.UUID;
 public interface ArtistApplicationRepository extends JpaRepository<ArtistApplication, UUID> {
     boolean existsByApplicantIdAndStatus(UUID applicantId, ApplicationStatus status);
 
+    Optional<ArtistApplication> findByApplicantIdAndStatus(UUID applicantId, ApplicationStatus status);
+
     Optional<ArtistApplication> findTopByApplicantIdOrderBySubmittedAtDesc(UUID applicantId);
 }

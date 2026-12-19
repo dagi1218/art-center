@@ -335,8 +335,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     patch:
-      summary: Update or resubmit a rejected artist application (ART-27, ART-29)
-      description: Permitted when application status is `PENDING` or `REJECTED` (transitions `REJECTED` back to `PENDING` while preserving prior decision history).
+      summary: Update pending artist application or resubmit a rejected one (ART-27, ART-29)
+      description: Permitted when application status is `PENDING` (updates professional profile fields without granting `ARTIST` role) or `REJECTED` (ART-29).
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -345,7 +345,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ArtistApplicationRequest"
+              $ref: "#/components/schemas/UpdatePendingApplicationRequest"
       responses:
         "200":
           description: Application updated / resubmitted
@@ -357,6 +357,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
 
@@ -478,9 +480,39 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /onboarding/artist/workspace/{applicantId}:
+    get:
+      summary: Inspect a pending applicant's workspace (owner or ADMIN only, ART-27)
+      description: Restricted to the pending applicant owner or authorized administrators. Never exposes public publication controls.
+      x-required-roles: [ADMIN]
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: applicantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Pending applicant workspace summary and private drafts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingArtistWorkspaceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /onboarding/artist/workspace/drafts:
     post:
       summary: Create a private artwork draft inside pending workspace (ART-27)
+      description: Locked to `lifecycleState = DRAFT` and `visibility = PRIVATE`; publication attempts return 403.
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -496,13 +528,70 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ArtworkSummary"
+                $ref: "#/components/schemas/ArtworkDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /onboarding/artist/workspace/drafts/{draftId}:
+    patch:
+      summary: Update a private artwork draft inside pending workspace (ART-27)
+      description: Locked to the owning pending applicant and `DRAFT` + `PRIVATE` state.
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateArtworkRequest"
+      responses:
+        "200":
+          description: Private draft updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Delete a private artwork draft inside pending workspace (ART-27)
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Private draft deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /onboarding/artist/reinstatement:
     post:
@@ -2516,16 +2605,52 @@ components:
           type: string
           format: date-time
 
+    UpdatePendingApplicationRequest:
+      type: object
+      required: [displayName, primaryMedium, statement, portfolioUrls]
+      properties:
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        location:
+          type: string
+          maxLength: 120
+        primaryMedium:
+          type: string
+          minLength: 2
+          maxLength: 80
+        websiteUrl:
+          type: string
+          maxLength: 500
+        statement:
+          type: string
+          minLength: 30
+          maxLength: 2000
+        portfolioUrls:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 500
+
     PendingArtistWorkspaceResponse:
       type: object
-      required: [application, privateDrafts]
+      required: [application, privateDrafts, publishingAllowed, adminView]
       properties:
         application:
           $ref: "#/components/schemas/ArtistApplicationResponse"
         privateDrafts:
           type: array
           items:
-            $ref: "#/components/schemas/ArtworkSummary"
+            $ref: "#/components/schemas/ArtworkDetail"
+        publishingAllowed:
+          type: boolean
+          default: false
+        adminView:
+          type: boolean
+          default: false
 
     ReinstatementRequest:
       type: object
@@ -2653,10 +2778,18 @@ components:
           example: 48000
         category:
           type: string
+          maxLength: 80
           example: Painting
         description:
           type: string
           maxLength: 2500
+        imageUrl:
+          type: string
+          maxLength: 500
+          example: /images/artworks/art-01.jpg
+        authenticityConfirmed:
+          type: boolean
+          default: false
 
     ArtworkSummary:
       type: object
@@ -2696,6 +2829,8 @@ components:
         - $ref: "#/components/schemas/ArtworkSummary"
         - type: object
           properties:
+            category:
+              type: string
             description:
               type: string
             lifecycleState:
@@ -2706,6 +2841,12 @@ components:
               enum: [PUBLIC, UNLISTED, PRIVATE]
             authenticityConfirmed:
               type: boolean
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
 
     ArtworkPage:
       type: object

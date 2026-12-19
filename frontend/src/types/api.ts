@@ -64,3 +64,44 @@ export interface ArtistInvitationResponse {
   acceptedAt?: string | null;
   createdAt: string;
 }
+
+export type LifecycleState = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+export type Visibility = "PUBLIC" | "UNLISTED" | "PRIVATE";
+
+export interface ArtworkDraftDetail extends ArtworkSummary {
+  category?: string | null;
+  description?: string | null;
+  lifecycleState: LifecycleState;
+  visibility: Visibility;
+  authenticityConfirmed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdatePendingApplicationRequest {
+  displayName: string;
+  location?: string;
+  primaryMedium: string;
+  websiteUrl?: string;
+  statement: string;
+  portfolioUrls: string[];
+}
+
+export interface PrivateDraftRequest {
+  title: string;
+  medium: string;
+  dimensions: string;
+  year: number;
+  priceEtb: number;
+  category?: string;
+  description?: string;
+  imageUrl?: string;
+  authenticityConfirmed: boolean;
+}
+
+export interface PendingArtistWorkspaceResponse {
+  application: ArtistApplicationResponse;
+  privateDrafts: ArtworkDraftDetail[];
+  publishingAllowed: boolean;
+  adminView: boolean;
+}
