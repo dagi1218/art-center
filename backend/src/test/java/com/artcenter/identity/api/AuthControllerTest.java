@@ -6,6 +6,7 @@ import com.artcenter.common.exception.GlobalExceptionHandler;
 import com.artcenter.identity.application.AuthCookieService;
 import com.artcenter.identity.application.AuthenticationService;
 import com.artcenter.identity.application.JwtTokenService;
+import com.artcenter.identity.application.RegistrationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -111,5 +112,69 @@ class AuthControllerTest {
                                 """))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_VERIFIED"));
+    private RegistrationService registrationService;
+
+    @Test
+    void registrationReturns201WithPendingProfile() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(registrationService.register(any())).thenReturn(new UserProfileResponse(
+                userId,
+                "AAronAbiyu@example.com",
+                "+251912345678",
+                "Aaron",
+                "Abiyu",
+                false,
+                false,
+                "PENDING_VERIFICATION",
+                Set.of("BUYER")
+        ));
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_JSON))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(userId.toString()))
+                .andExpect(jsonPath("$.emailVerified").value(false))
+                .andExpect(jsonPath("$.phoneVerified").value(false))
+                .andExpect(jsonPath("$.accountStatus").value("PENDING_VERIFICATION"))
+                .andExpect(jsonPath("$.roles[0]").value("BUYER"));
+    }
+
+    @Test
+    void invalidRegistrationReturnsValidationError() throws Exception {
+        String invalidJson = """
+                {
+                  "firstName": "",
+                  "lastName": "Nate",
+                  "email": "not-an-email",
+                  "phoneNumber": "0912345678",
+                  "password": "short"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.firstName").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.phoneNumber").exists())
+                .andExpect(jsonPath("$.fieldErrors.password").exists());
+    }
+
+    @Test
+    void duplicateEmailReturns409Conflict() throws Exception {
+        when(registrationService.register(any())).thenThrow(new DomainException(
+                HttpStatus.CONFLICT,
+                "EMAIL_ALREADY_REGISTERED",
+                "An account with this email address already exists."
+        ));
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_ALREADY_REGISTERED"));
     }
 }
