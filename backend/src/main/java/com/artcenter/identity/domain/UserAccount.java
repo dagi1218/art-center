@@ -97,6 +97,21 @@ public class UserAccount {
         return phoneNumber;
     }
 
+    /**
+     * Returns the encoded password for internal authentication checks only.
+     * This value must never be included in an API response.
+     */
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    /**
+     * Stores an already encoded password. Plaintext passwords must never reach persistence.
+     */
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
     public String getFirstName() {
         return firstName;
     }

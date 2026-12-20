@@ -15,3 +15,8 @@ artcenter:
     provider: console
     from-address: no-reply@artcenter.test
     from-name: ArtCenter Test
+  security:
+    jwt-secret: test-only-jwt-secret-key-please-change-32b
+    cookie-secure: false
+    login-max-failures: 5
+    login-window-minutes: 15

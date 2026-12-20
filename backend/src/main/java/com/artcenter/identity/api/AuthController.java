@@ -1,0 +1,53 @@
+package com.artcenter.identity.api;
+
+import com.artcenter.identity.application.AuthCookieService;
+import com.artcenter.identity.application.AuthenticationService;
+import com.artcenter.identity.application.JwtTokenService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Public identity endpoints for ART-16 authentication.
+ */
+@RestController
+@RequestMapping("/api/v1/auth")
+@Tag(name = "Identity", description = "Account registration, verification, and authentication")
+public class AuthController {
+
+    private final AuthenticationService authenticationService;
+    private final AuthCookieService authCookieService;
+    private final JwtTokenService jwtTokenService;
+
+    public AuthController(
+            AuthenticationService authenticationService,
+            AuthCookieService authCookieService,
+            JwtTokenService jwtTokenService
+    ) {
+        this.authenticationService = authenticationService;
+        this.authCookieService = authCookieService;
+        this.jwtTokenService = jwtTokenService;
+    }
+
+    @PostMapping("/login")
+    @Operation(summary = "Authenticate with email and password and set HttpOnly JWT cookies (ART-16)")
+    public UserProfileResponse login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletResponse response
+    ) {
+        AuthenticationService.LoginResult result = authenticationService.login(request);
+        authCookieService.writeSessionCookies(
+                response,
+                result.accessToken(),
+                result.refreshToken(),
+                jwtTokenService.accessLifetime(),
+                jwtTokenService.refreshLifetime()
+        );
+        return result.profile();
+    }
+}

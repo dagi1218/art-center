@@ -1,8 +1,13 @@
 package com.artcenter.common.config;
 
 import com.artcenter.common.exception.ApiError;
+import com.artcenter.identity.application.JwtCookieAuthenticationFilter;
+import com.artcenter.identity.application.JwtTokenService;
+import com.artcenter.identity.infrastructure.UserAccountRepository;
+import com.artcenter.identity.infrastructure.UserRoleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +22,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -37,7 +43,13 @@ public class SecurityConfig {
     private String allowedOrigins;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            ObjectMapper objectMapper,
+            ObjectProvider<JwtTokenService> jwtTokenService,
+            ObjectProvider<UserAccountRepository> userAccountRepository,
+            ObjectProvider<UserRoleRepository> userRoleRepository
+    ) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -68,6 +80,16 @@ public class SecurityConfig {
                         ).permitAll()
                         .anyRequest().authenticated()
                 );
+
+        JwtTokenService tokens = jwtTokenService.getIfAvailable();
+        UserAccountRepository users = userAccountRepository.getIfAvailable();
+        UserRoleRepository roles = userRoleRepository.getIfAvailable();
+        if (tokens != null && users != null && roles != null) {
+            http.addFilterBefore(
+                    new JwtCookieAuthenticationFilter(tokens, users, roles),
+                    UsernamePasswordAuthenticationFilter.class
+            );
+        }
 
         return http.build();
     }
