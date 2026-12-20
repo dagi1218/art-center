@@ -131,4 +131,11 @@ public class UserAccount {
     public String getAccountStatus() {
         return accountStatus;
     }
+
+    /**
+     * Stores an already encoded password. Plaintext passwords must never reach persistence.
+     */
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
 }
