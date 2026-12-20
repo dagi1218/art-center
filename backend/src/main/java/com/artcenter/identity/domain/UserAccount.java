@@ -138,4 +138,15 @@ public class UserAccount {
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
     }
+
+    public void markEmailVerified() {
+        this.emailVerified = true;
+        activateWhenContactVerified();
+    }
+
+    private void activateWhenContactVerified() {
+        if (emailVerified && phoneVerified) {
+            this.accountStatus = "ACTIVE";
+        }
+    }
 }

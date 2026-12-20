@@ -7,6 +7,7 @@ import com.artcenter.identity.application.AuthCookieService;
 import com.artcenter.identity.application.AuthenticationService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
+import com.artcenter.identity.application.EmailVerificationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -113,6 +114,9 @@ class AuthControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_VERIFIED"));
     private RegistrationService registrationService;
+
+    @MockitoBean
+    private EmailVerificationService emailVerificationService;
 
     @Test
     void registrationReturns201WithPendingProfile() throws Exception {

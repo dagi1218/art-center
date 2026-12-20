@@ -3,6 +3,8 @@ package com.artcenter.identity.api;
 import com.artcenter.identity.application.AuthCookieService;
 import com.artcenter.identity.application.AuthenticationService;
 import com.artcenter.identity.application.JwtTokenService;
+import com.artcenter.identity.application.RegistrationService;
+import com.artcenter.identity.application.EmailVerificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,9 +56,14 @@ public class AuthController {
         );
         return result.profile();
     private final RegistrationService registrationService;
+    private final EmailVerificationService emailVerificationService;
 
-    public AuthController(RegistrationService registrationService) {
+    public AuthController(
+            RegistrationService registrationService,
+            EmailVerificationService emailVerificationService
+    ) {
         this.registrationService = registrationService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @PostMapping("/register")
@@ -64,5 +71,11 @@ public class AuthController {
     @Operation(summary = "Register an account pending email and phone verification (ART-13)")
     public UserProfileResponse register(@Valid @RequestBody RegisterRequest request) {
         return registrationService.register(request);
+    }
+
+    @PostMapping("/verify-email")
+    @Operation(summary = "Confirm email ownership with a single-use verification token (ART-14)")
+    public UserProfileResponse verifyEmail(@Valid @RequestBody TokenRequest request) {
+        return emailVerificationService.verify(request.token());
     }
 }

@@ -30,15 +30,18 @@ public class RegistrationService {
     private final UserAccountRepository userAccountRepository;
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmailVerificationService emailVerificationService;
 
     public RegistrationService(
             UserAccountRepository userAccountRepository,
             UserRoleRepository userRoleRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            EmailVerificationService emailVerificationService
     ) {
         this.userAccountRepository = userAccountRepository;
         this.userRoleRepository = userRoleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.emailVerificationService = emailVerificationService;
     }
 
     public UserProfileResponse register(RegisterRequest request) {
@@ -79,6 +82,8 @@ public class RegistrationService {
                 BUYER_ROLE,
                 ACTIVE_AUTHORIZATION
         ));
+
+        emailVerificationService.sendVerification(savedAccount);
 
         return UserProfileResponse.from(savedAccount, Set.of(BUYER_ROLE));
     }

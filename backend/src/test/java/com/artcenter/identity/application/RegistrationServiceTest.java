@@ -1,6 +1,7 @@
 package com.artcenter.identity.application;
 
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.common.ports.EmailSenderPort;
 import com.artcenter.identity.api.RegisterRequest;
 import com.artcenter.identity.api.UserProfileResponse;
 import com.artcenter.identity.domain.UserAccount;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,9 @@ class RegistrationServiceTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    private EmailSenderPort emailSenderPort;
 
     @Test
     void createsPendingBuyerWithEncodedPassword() {
