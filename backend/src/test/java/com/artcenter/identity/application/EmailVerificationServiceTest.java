@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
 @SpringBootTest
@@ -52,9 +53,11 @@ class EmailVerificationServiceTest {
         String rawToken = bodyCaptor.getValue().replaceAll("(?s).*token=([^\\s]+).*", "$1");
 
         UserProfileResponse response = emailVerificationService.verify(rawToken);
+        UserAccount verified = userAccountRepository.findById(user.getId()).orElseThrow();
         assertThat(response.emailVerified()).isTrue();
         assertThat(response.phoneVerified()).isFalse();
         assertThat(response.accountStatus()).isEqualTo("PENDING_VERIFICATION");
+        assertThat(verified.getEmailVerifiedAt()).isNotNull();
 
         assertThatThrownBy(() -> emailVerificationService.verify(rawToken))
                 .isInstanceOf(DomainException.class)
@@ -62,10 +65,53 @@ class EmailVerificationServiceTest {
     }
 
     @Test
+    void resendReplacesThePreviousTokenAndRejectsIt() {
+        UserAccount user = createPendingUser();
+        emailVerificationService.sendVerification(user);
+        emailVerificationService.resend(user.getEmail());
+
+        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailSenderPort, org.mockito.Mockito.times(2)).send(
+                org.mockito.ArgumentMatchers.eq(user.getEmail()),
+                org.mockito.ArgumentMatchers.anyString(),
+                bodyCaptor.capture()
+        );
+        String firstToken = extractToken(bodyCaptor.getAllValues().get(0));
+        String secondToken = extractToken(bodyCaptor.getAllValues().get(1));
+
+        assertThatThrownBy(() -> emailVerificationService.verify(firstToken))
+                .isInstanceOf(DomainException.class);
+        UserProfileResponse response = emailVerificationService.verify(secondToken);
+        assertThat(response.emailVerified()).isTrue();
+    }
+
+    @Test
+    void failedDeliveryLeavesEmailUnverified() {
+        UserAccount user = createPendingUser();
+        doThrow(new IllegalStateException("smtp down")).when(emailSenderPort).send(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()
+        );
+
+        assertThatThrownBy(() -> emailVerificationService.sendVerification(user))
+                .isInstanceOf(DomainException.class)
+                .satisfies(exception -> {
+                    DomainException domainException = (DomainException) exception;
+                    assertThat(domainException.getCode()).isEqualTo("EMAIL_DELIVERY_FAILED");
+                });
+        assertThat(userAccountRepository.findById(user.getId()).orElseThrow().isEmailVerified()).isFalse();
+    }
+
+    @Test
     void rejectsUnknownToken() {
         assertThatThrownBy(() -> emailVerificationService.verify("this-token-does-not-exist"))
                 .isInstanceOf(DomainException.class)
                 .hasMessage("The email verification token is invalid or has expired.");
+    }
+
+    private String extractToken(String body) {
+        return body.replaceAll("(?s).*token=([^\\s]+).*", "$1");
     }
 
     private UserAccount createPendingUser() {

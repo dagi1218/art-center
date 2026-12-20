@@ -41,6 +41,12 @@ public class UserAccount {
     @Column(name = "phone_verified", nullable = false)
     private boolean phoneVerified;
 
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(name = "phone_verified_at")
+    private Instant phoneVerifiedAt;
+
     @Column(name = "account_status", nullable = false)
     private String accountStatus = "PENDING_VERIFICATION";
 
@@ -128,6 +134,14 @@ public class UserAccount {
         return phoneVerified;
     }
 
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
+    }
+
+    public Instant getPhoneVerifiedAt() {
+        return phoneVerifiedAt;
+    }
+
     public String getAccountStatus() {
         return accountStatus;
     }
@@ -141,6 +155,13 @@ public class UserAccount {
 
     public void markEmailVerified() {
         this.emailVerified = true;
+        this.emailVerifiedAt = Instant.now();
+        activateWhenContactVerified();
+    }
+
+    public void markPhoneVerified() {
+        this.phoneVerified = true;
+        this.phoneVerifiedAt = Instant.now();
         activateWhenContactVerified();
     }
 

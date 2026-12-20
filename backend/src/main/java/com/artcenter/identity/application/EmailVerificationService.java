@@ -14,13 +14,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -38,7 +36,10 @@ public class EmailVerificationService {
     private final UserAccountRepository userAccountRepository;
     private final UserRoleRepository userRoleRepository;
     private final EmailSenderPort emailSenderPort;
+    private final AttemptRateLimiter rateLimiter;
     private final Duration tokenLifetime;
+    private final Duration resendCooldown;
+    private final int resendMaxPerHour;
     private final String frontendBaseUrl;
 
     public EmailVerificationService(
@@ -46,38 +47,46 @@ public class EmailVerificationService {
             UserAccountRepository userAccountRepository,
             UserRoleRepository userRoleRepository,
             EmailSenderPort emailSenderPort,
+            AttemptRateLimiter rateLimiter,
             @Value("${artcenter.verification.email-token-expiration-minutes:30}") long tokenExpirationMinutes,
+            @Value("${artcenter.verification.email-resend-cooldown-seconds:60}") long resendCooldownSeconds,
+            @Value("${artcenter.verification.email-resend-max-per-hour:5}") int resendMaxPerHour,
             @Value("${artcenter.frontend.base-url:http://localhost:3000}") String frontendBaseUrl
     ) {
         this.tokenRepository = tokenRepository;
         this.userAccountRepository = userAccountRepository;
         this.userRoleRepository = userRoleRepository;
         this.emailSenderPort = emailSenderPort;
+        this.rateLimiter = rateLimiter;
         this.tokenLifetime = Duration.ofMinutes(tokenExpirationMinutes);
+        this.resendCooldown = Duration.ofSeconds(resendCooldownSeconds);
+        this.resendMaxPerHour = resendMaxPerHour;
         this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
     }
 
     public void sendVerification(UserAccount user) {
-        String rawToken = generateToken();
-        tokenRepository.save(new EmailVerificationToken(
-                UUID.randomUUID(),
-                user.getId(),
-                hash(rawToken),
-                Instant.now().plus(tokenLifetime)
-        ));
+        issueAndDeliver(user);
+    }
 
-        String verificationUrl = frontendBaseUrl + "/verify?token=" + rawToken;
-        emailSenderPort.send(
-                user.getEmail(),
-                "Verify your ArtCenter email address",
-                "Welcome to ArtCenter. Verify your email address by opening this link:\n\n"
-                        + verificationUrl
-                        + "\n\nThis link expires in " + tokenLifetime.toMinutes() + " minutes."
-        );
+    public void resend(String email) {
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        String rateKey = "email-resend:" + normalizedEmail;
+        if (rateLimiter.isCoolingDown(rateKey, resendCooldown)
+                || !rateLimiter.tryAcquire(rateKey, resendMaxPerHour, Duration.ofHours(1))) {
+            throw new DomainException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "EMAIL_VERIFICATION_RATE_LIMITED",
+                    "Please wait before requesting another verification email."
+            );
+        }
+
+        userAccountRepository.findByEmailIgnoreCase(normalizedEmail)
+                .filter(user -> !user.isEmailVerified())
+                .ifPresent(this::issueAndDeliver);
     }
 
     public UserProfileResponse verify(String rawToken) {
-        EmailVerificationToken token = tokenRepository.findByTokenHash(hash(rawToken))
+        EmailVerificationToken token = tokenRepository.findByTokenHash(VerificationHashes.sha256(rawToken))
                 .orElseThrow(this::invalidToken);
         if (!token.isUsableAt(Instant.now())) {
             throw invalidToken();
@@ -87,6 +96,7 @@ public class EmailVerificationService {
                 .orElseThrow(this::invalidToken);
         user.markEmailVerified();
         token.markUsed();
+        tokenRepository.findAllByUserIdAndUsedAtIsNull(user.getId()).forEach(EmailVerificationToken::markUsed);
 
         Set<String> roles = userRoleRepository
                 .findAllByUserIdAndAuthorizationState(user.getId(), "ACTIVE")
@@ -94,6 +104,36 @@ public class EmailVerificationService {
                 .map(UserRole::getRoleType)
                 .collect(Collectors.toUnmodifiableSet());
         return UserProfileResponse.from(user, roles);
+    }
+
+    private void issueAndDeliver(UserAccount user) {
+        tokenRepository.findAllByUserIdAndUsedAtIsNull(user.getId()).forEach(EmailVerificationToken::markUsed);
+
+        String rawToken = generateToken();
+        EmailVerificationToken token = tokenRepository.save(new EmailVerificationToken(
+                UUID.randomUUID(),
+                user.getId(),
+                VerificationHashes.sha256(rawToken),
+                Instant.now().plus(tokenLifetime)
+        ));
+
+        String verificationUrl = frontendBaseUrl + "/verify?token=" + rawToken;
+        try {
+            emailSenderPort.send(
+                    user.getEmail(),
+                    "Verify your ArtCenter email address",
+                    "Welcome to ArtCenter. Verify your email address by opening this link:\n\n"
+                            + verificationUrl
+                            + "\n\nThis link expires in " + tokenLifetime.toMinutes() + " minutes."
+            );
+        } catch (RuntimeException ex) {
+            token.markUsed();
+            throw new DomainException(
+                    HttpStatus.BAD_REQUEST,
+                    "EMAIL_DELIVERY_FAILED",
+                    "The verification email could not be delivered."
+            );
+        }
     }
 
     private DomainException invalidToken() {
@@ -108,15 +148,5 @@ public class EmailVerificationService {
         byte[] bytes = new byte[32];
         SECURE_RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    private String hash(String rawToken) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return java.util.HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is required by the Java runtime.", ex);
-        }
     }
 }

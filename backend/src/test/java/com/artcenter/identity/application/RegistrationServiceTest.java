@@ -2,6 +2,7 @@ package com.artcenter.identity.application;
 
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.ports.EmailSenderPort;
+import com.artcenter.common.ports.SmsSenderPort;
 import com.artcenter.identity.api.RegisterRequest;
 import com.artcenter.identity.api.UserProfileResponse;
 import com.artcenter.identity.domain.UserAccount;
@@ -18,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -39,6 +42,9 @@ class RegistrationServiceTest {
     @MockitoBean
     private EmailSenderPort emailSenderPort;
 
+    @MockitoBean
+    private SmsSenderPort smsSenderPort;
+
     @Test
     void createsPendingBuyerWithEncodedPassword() {
         UserProfileResponse response = registrationService.register(new RegisterRequest(
@@ -55,6 +61,20 @@ class RegistrationServiceTest {
         assertThat(userRoleRepository.findAllByUserIdAndAuthorizationState(saved.getId(), "ACTIVE"))
                 .extracting(role -> role.getRoleType())
                 .containsExactly("BUYER");
+    }
+
+    @Test
+    void failedEmailDeliveryStillCreatesUnverifiedAccount() {
+        doThrow(new IllegalStateException("smtp down")).when(emailSenderPort).send(anyString(), anyString(), anyString());
+
+        UserProfileResponse response = registrationService.register(new RegisterRequest(
+                "Obssa", "Degefu", "Obssa@example.com", "+251911111111", "SupaPassword123!"
+        ));
+
+        UserAccount saved = userAccountRepository.findById(response.id()).orElseThrow();
+        assertThat(saved.isEmailVerified()).isFalse();
+        assertThat(saved.isPhoneVerified()).isFalse();
+        assertThat(saved.getAccountStatus()).isEqualTo("PENDING_VERIFICATION");
     }
 
     @Test

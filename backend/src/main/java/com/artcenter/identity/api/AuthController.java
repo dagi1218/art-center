@@ -5,6 +5,8 @@ import com.artcenter.identity.application.AuthenticationService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
+import com.artcenter.identity.application.PhoneVerificationService;
+import com.artcenter.identity.application.RegistrationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -57,13 +59,16 @@ public class AuthController {
         return result.profile();
     private final RegistrationService registrationService;
     private final EmailVerificationService emailVerificationService;
+    private final PhoneVerificationService phoneVerificationService;
 
     public AuthController(
             RegistrationService registrationService,
-            EmailVerificationService emailVerificationService
+            EmailVerificationService emailVerificationService,
+            PhoneVerificationService phoneVerificationService
     ) {
         this.registrationService = registrationService;
         this.emailVerificationService = emailVerificationService;
+        this.phoneVerificationService = phoneVerificationService;
     }
 
     @PostMapping("/register")
@@ -77,5 +82,18 @@ public class AuthController {
     @Operation(summary = "Confirm email ownership with a single-use verification token (ART-14)")
     public UserProfileResponse verifyEmail(@Valid @RequestBody TokenRequest request) {
         return emailVerificationService.verify(request.token());
+    }
+
+    @PostMapping("/sms/send")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Dispatch mandatory SMS OTP verification code (ART-15)")
+    public void sendSms(@Valid @RequestBody SmsSendRequest request) {
+        phoneVerificationService.sendOtp(request.phoneNumber());
+    }
+
+    @PostMapping("/sms/verify")
+    @Operation(summary = "Verify mandatory phone SMS OTP code (ART-15)")
+    public UserProfileResponse verifySms(@Valid @RequestBody SmsVerifyRequest request) {
+        return phoneVerificationService.verify(request.phoneNumber(), request.code());
     }
 }

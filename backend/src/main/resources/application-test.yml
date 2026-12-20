@@ -20,3 +20,11 @@ artcenter:
     cookie-secure: false
     login-max-failures: 5
     login-window-minutes: 15
+  verification:
+    email-resend-cooldown-seconds: 0
+    sms-resend-cooldown-seconds: 0
+    registration-max-per-hour: 50
+    email-resend-max-per-hour: 5
+    sms-send-max-per-hour: 5
+  sms:
+    provider: console

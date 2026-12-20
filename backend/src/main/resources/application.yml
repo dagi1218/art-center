@@ -71,6 +71,13 @@ artcenter:
     base-url: ${FRONTEND_APP_URL:http://localhost:3000}
   verification:
     email-token-expiration-minutes: ${EMAIL_VERIFICATION_TOKEN_EXPIRATION_MINUTES:30}
+    email-resend-cooldown-seconds: ${EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS:60}
+    email-resend-max-per-hour: ${EMAIL_VERIFICATION_RESEND_MAX_PER_HOUR:5}
+    sms-otp-expiration-minutes: ${SMS_OTP_EXPIRATION_MINUTES:10}
+    sms-otp-max-attempts: ${SMS_OTP_MAX_ATTEMPTS:5}
+    sms-resend-cooldown-seconds: ${SMS_OTP_RESEND_COOLDOWN_SECONDS:60}
+    sms-send-max-per-hour: ${SMS_OTP_SEND_MAX_PER_HOUR:5}
+    registration-max-per-hour: ${REGISTRATION_MAX_PER_HOUR:10}
   storage:
     provider: ${MEDIA_STORAGE_PROVIDER:local}
     local-dir: ${MEDIA_LOCAL_DIR:./uploads}
@@ -87,6 +94,10 @@ artcenter:
     from-address: ${MAIL_FROM:no-reply@artcenter.local}
     from-name: ${MAIL_FROM_NAME:ArtCenter}
     reply-to: ${MAIL_REPLY_TO:}
+    afromessage:
+      base-url: ${AFROMESSAGE_BASE_URL:https://api.afromessage.com}
+      api-key: ${AFROMESSAGE_API_KEY:}
+      sender-id: ${AFROMESSAGE_SENDER_ID:ArtCenter}
   discovery:
     base-url: ${DISCOVERY_URL:http://localhost:8001}
     internal-token: ${DISCOVERY_INTERNAL_TOKEN:dev-internal-token-change-me}

@@ -8,6 +8,8 @@ import com.artcenter.identity.application.AuthenticationService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
+import com.artcenter.identity.application.PhoneVerificationService;
+import com.artcenter.identity.application.RegistrationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -118,6 +120,9 @@ class AuthControllerTest {
     @MockitoBean
     private EmailVerificationService emailVerificationService;
 
+    @MockitoBean
+    private PhoneVerificationService phoneVerificationService;
+
     @Test
     void registrationReturns201WithPendingProfile() throws Exception {
         UUID userId = UUID.randomUUID();
@@ -180,5 +185,87 @@ class AuthControllerTest {
                         .content(VALID_JSON))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("EMAIL_ALREADY_REGISTERED"));
+    }
+
+    @Test
+    void verifyEmailReturnsUpdatedProfile() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(emailVerificationService.verify("valid-email-token-1234")).thenReturn(new UserProfileResponse(
+                userId,
+                "obssa@example.com",
+                "+251912345678",
+                "Obssa",
+                "Degefu",
+                true,
+                false,
+                "PENDING_VERIFICATION",
+                Set.of("BUYER")
+        ));
+
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"valid-email-token-1234\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.emailVerified").value(true))
+                .andExpect(jsonPath("$.phoneVerified").value(false))
+                .andExpect(jsonPath("$.accountStatus").value("PENDING_VERIFICATION"));
+    }
+
+    @Test
+    void invalidEmailTokenReturns400() throws Exception {
+        when(emailVerificationService.verify(any())).thenThrow(new DomainException(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_OR_EXPIRED_EMAIL_TOKEN",
+                "The email verification token is invalid or has expired."
+        ));
+
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"this-token-is-long-enough\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_OR_EXPIRED_EMAIL_TOKEN"));
+    }
+
+    @Test
+    void smsSendReturns202AndVerifyReturnsProfile() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(phoneVerificationService.verify("+251912345678", "482910")).thenReturn(new UserProfileResponse(
+                userId,
+                "obssa@example.com",
+                "+251912345678",
+                "Obssa",
+                "Degefu",
+                true,
+                true,
+                "ACTIVE",
+                Set.of("BUYER")
+        ));
+
+        mockMvc.perform(post("/api/v1/auth/sms/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phoneNumber\":\"+251912345678\"}"))
+                .andExpect(status().isAccepted());
+
+        mockMvc.perform(post("/api/v1/auth/sms/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phoneNumber\":\"+251912345678\",\"code\":\"482910\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phoneVerified").value(true))
+                .andExpect(jsonPath("$.accountStatus").value("ACTIVE"));
+    }
+
+    @Test
+    void smsRateLimitReturns429() throws Exception {
+        org.mockito.Mockito.doThrow(new DomainException(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "SMS_OTP_RATE_LIMITED",
+                "Please wait before requesting another verification code."
+        )).when(phoneVerificationService).sendOtp("+251912345678");
+
+        mockMvc.perform(post("/api/v1/auth/sms/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phoneNumber\":\"+251912345678\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("SMS_OTP_RATE_LIMITED"));
     }
 }
