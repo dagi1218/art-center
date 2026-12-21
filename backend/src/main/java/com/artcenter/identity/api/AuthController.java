@@ -6,7 +6,6 @@ import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
 import com.artcenter.identity.application.PhoneVerificationService;
-import com.artcenter.identity.application.RegistrationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,15 +30,24 @@ public class AuthController {
     private final AuthenticationService authenticationService;
     private final AuthCookieService authCookieService;
     private final JwtTokenService jwtTokenService;
+    private final RegistrationService registrationService;
+    private final EmailVerificationService emailVerificationService;
+    private final PhoneVerificationService phoneVerificationService;
 
     public AuthController(
             AuthenticationService authenticationService,
             AuthCookieService authCookieService,
-            JwtTokenService jwtTokenService
+            JwtTokenService jwtTokenService,
+            RegistrationService registrationService,
+            EmailVerificationService emailVerificationService,
+            PhoneVerificationService phoneVerificationService
     ) {
         this.authenticationService = authenticationService;
         this.authCookieService = authCookieService;
         this.jwtTokenService = jwtTokenService;
+        this.registrationService = registrationService;
+        this.emailVerificationService = emailVerificationService;
+        this.phoneVerificationService = phoneVerificationService;
     }
 
     @PostMapping("/login")
@@ -50,27 +58,15 @@ public class AuthController {
     ) {
         AuthenticationService.LoginResult result = authenticationService.login(request);
         authCookieService.writeSessionCookies(
-                response,
-                result.accessToken(),
-                result.refreshToken(),
-                jwtTokenService.accessLifetime(),
-                jwtTokenService.refreshLifetime()
+            response,
+            result.accessToken(),
+            result.refreshToken(),
+            jwtTokenService.accessLifetime(),
+            jwtTokenService.refreshLifetime()
         );
         return result.profile();
-    private final RegistrationService registrationService;
-    private final EmailVerificationService emailVerificationService;
-    private final PhoneVerificationService phoneVerificationService;
 
-    public AuthController(
-            RegistrationService registrationService,
-            EmailVerificationService emailVerificationService,
-            PhoneVerificationService phoneVerificationService
-    ) {
-        this.registrationService = registrationService;
-        this.emailVerificationService = emailVerificationService;
-        this.phoneVerificationService = phoneVerificationService;
     }
-
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Register an account pending email and phone verification (ART-13)")
