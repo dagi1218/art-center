@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@/lib/theme/theme-provider";
 import { ThemeCustomizer } from "@/components/layout/ThemeCustomizer";
+import { CustomCursor, RevealObserver } from "@/components/motion";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -22,6 +23,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         {children}
+        <RevealObserver />
+        <CustomCursor />
         <ThemeCustomizer />
       </ThemeProvider>
     </QueryClientProvider>
