@@ -1,6 +1,7 @@
 package com.artcenter.identity.application;
 
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.common.ports.EmailDeliveryResult;
 import com.artcenter.common.ports.EmailSenderPort;
 import com.artcenter.identity.api.UserProfileResponse;
 import com.artcenter.identity.domain.UserAccount;
@@ -101,6 +102,16 @@ class EmailVerificationServiceTest {
                     assertThat(domainException.getCode()).isEqualTo("EMAIL_DELIVERY_FAILED");
                 });
         assertThat(userAccountRepository.findById(user.getId()).orElseThrow().isEmailVerified()).isFalse();
+    }
+
+    @Test
+    void defaultSendThrowsWhenDeliverReturnsFailureResult() {
+        EmailSenderPort failingPort = message ->
+                EmailDeliveryResult.failure("smtp", "SMTP_DELIVERY_FAILED", "SMTP provider unavailable.");
+
+        assertThatThrownBy(() -> failingPort.send("user@example.com", "Verify", "Body"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("SMTP provider unavailable.");
     }
 
     @Test

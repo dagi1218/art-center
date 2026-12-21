@@ -89,15 +89,15 @@ artcenter:
       folder-prefix: ${CLOUDINARY_FOLDER_PREFIX:artcenter-dev}
   sms:
     provider: ${SMS_PROVIDER:console}
+    afromessage:
+      base-url: ${AFROMESSAGE_BASE_URL:https://api.afromessage.com}
+      api-key: ${AFROMESSAGE_API_KEY:}
+      sender-id: ${AFROMESSAGE_SENDER_ID:ArtCenter}
   mail:
     provider: ${MAIL_PROVIDER:smtp}
     from-address: ${MAIL_FROM:no-reply@artcenter.local}
     from-name: ${MAIL_FROM_NAME:ArtCenter}
     reply-to: ${MAIL_REPLY_TO:}
-    afromessage:
-      base-url: ${AFROMESSAGE_BASE_URL:https://api.afromessage.com}
-      api-key: ${AFROMESSAGE_API_KEY:}
-      sender-id: ${AFROMESSAGE_SENDER_ID:ArtCenter}
   discovery:
     base-url: ${DISCOVERY_URL:http://localhost:8001}
     internal-token: ${DISCOVERY_INTERNAL_TOKEN:dev-internal-token-change-me}

@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api/client";
 import type {
+  EmailResendRequest,
   ForgotPasswordRequest,
   LoginRequest,
   RegisterRequest,
@@ -21,6 +22,13 @@ export function register(request: RegisterRequest): Promise<UserProfile> {
 
 export function verifyEmail(request: TokenRequest): Promise<UserProfile> {
   return apiFetch<UserProfile>(`${AUTH_BASE}/verify-email`, {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export function resendEmailVerification(request: EmailResendRequest): Promise<void> {
+  return apiFetch<void>(`${AUTH_BASE}/verify-email/resend`, {
     method: "POST",
     body: JSON.stringify(request),
   });

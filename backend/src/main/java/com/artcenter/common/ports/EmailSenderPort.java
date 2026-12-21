@@ -8,6 +8,11 @@ public interface EmailSenderPort {
     EmailDeliveryResult deliver(EmailMessage message);
 
     default void send(String to, String subject, String body) {
-        deliver(EmailMessage.plain(to, subject, body));
+        EmailDeliveryResult result = deliver(EmailMessage.plain(to, subject, body));
+        if (result != null && !result.delivered()) {
+            throw new IllegalStateException(
+                    result.safeErrorMessage() != null ? result.safeErrorMessage() : "Email delivery failed."
+            );
+        }
     }
 }

@@ -101,6 +101,24 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
+  /auth/verify-email/resend:
+    post:
+      summary: Resend email verification link for an unverified account (ART-14)
+      tags: [Identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailResendRequest"
+      responses:
+        "202":
+          description: Resend request accepted when unverified account exists
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /auth/sms/send:
     post:
       summary: Dispatch mandatory SMS OTP verification code (ART-15)
@@ -2682,6 +2700,14 @@ components:
           type: string
           minLength: 16
           example: "9d4f2b8a-verification-token"
+
+    EmailResendRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
 
     SmsSendRequest:
       type: object

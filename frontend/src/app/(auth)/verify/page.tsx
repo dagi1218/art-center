@@ -5,7 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { verifyEmail, sendSmsVerification, verifySms } from "@/lib/api/auth";
+import {
+  verifyEmail,
+  resendEmailVerification,
+  sendSmsVerification,
+  verifySms,
+} from "@/lib/api/auth";
 
 import { ApiClientError } from "@/lib/api/client";
 import type { UserProfile } from "@/types/api";
@@ -20,6 +25,7 @@ export default function VerifyPage() {
 
   const [user, setUser] = useState<UserProfile | undefined>(registeredUser);
 
+  const [email, setEmail] = useState(registeredUser?.email ?? "");
   const [phoneNumber, setPhoneNumber] = useState(registeredUser?.phoneNumber ?? "");
 
   const [code, setCode] = useState("");
@@ -31,6 +37,7 @@ export default function VerifyPage() {
   const [phoneSuccess, setPhoneSuccess] = useState("");
 
   const [isVerifyingEmail, setIsVerifyingEmail] = useState(false);
+  const [isResendingEmail, setIsResendingEmail] = useState(false);
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [isVerifyingPhone, setIsVerifyingPhone] = useState(false);
 
@@ -65,14 +72,12 @@ export default function VerifyPage() {
         queryClient.setQueryData(["auth", "registration"], updatedUser);
 
         if (updatedUser.emailVerified && updatedUser.phoneVerified) {
-          queryClient.setQueryData(["auth", "me"], updatedUser);
-
           queryClient.removeQueries({
             queryKey: ["auth", "registration"],
             exact: true,
           });
 
-          router.replace("/feed");
+          router.replace("/login?verified=1");
         } else {
           setEmailSuccess("Your email has been verified successfully.");
         }
@@ -89,6 +94,25 @@ export default function VerifyPage() {
 
     handleEmailVerification();
   }, [queryClient, router]);
+  async function handleResendEmail() {
+    setEmailError("");
+    setEmailSuccess("");
+    setIsResendingEmail(true);
+
+    try {
+      await resendEmailVerification({ email });
+      setEmailSuccess("If an unverified account matches this email, a fresh link has been sent.");
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setEmailError(err.message);
+      } else {
+        setEmailError("Unable to resend verification email. Please try again.");
+      }
+    } finally {
+      setIsResendingEmail(false);
+    }
+  }
+
   async function handleSendCode() {
     setPhoneError("");
     setPhoneSuccess("");
@@ -127,14 +151,12 @@ export default function VerifyPage() {
       queryClient.setQueryData(["auth", "registration"], updatedUser);
 
       if (updatedUser.emailVerified && updatedUser.phoneVerified) {
-        queryClient.setQueryData(["auth", "me"], updatedUser);
-
         queryClient.removeQueries({
           queryKey: ["auth", "registration"],
           exact: true,
         });
 
-        router.replace("/feed");
+        router.replace("/login?verified=1");
       } else {
         setPhoneSuccess(
           "Your phone number has been verified successfully. Complete email verification to activate your account.",
@@ -199,6 +221,35 @@ export default function VerifyPage() {
           <p role="alert" className="text-sm text-red-600">
             {emailError}
           </p>
+        )}
+
+        {!emailVerified && (
+          <div className="space-y-3">
+            <div>
+              <label htmlFor="email" className="label">
+                Email address
+              </label>
+
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
+                className="w-full mt-2"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleResendEmail}
+              disabled={isResendingEmail || !email.trim()}
+              className="btn btn-line disabled:opacity-50"
+            >
+              {isResendingEmail ? "Sending..." : "Resend verification email"}
+            </button>
+          </div>
         )}
 
         {emailVerified && <p className="text-sm text-green-600">Your email address is verified.</p>}
@@ -296,15 +347,9 @@ export default function VerifyPage() {
 
       <div className="mt-8 flex flex-wrap gap-3">
         {emailVerified && phoneVerified ? (
-          <>
-            <Link href="/feed" className="btn btn-ink">
-              Go to feed
-            </Link>
-
-            <Link href="/apply" className="btn btn-line">
-              Apply as artist
-            </Link>
-          </>
+          <Link href="/login?verified=1" className="btn btn-ink">
+            Log in to continue
+          </Link>
         ) : (
           <p className="text-sm opacity-70">
             Complete both verification steps to activate your account.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +16,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  const verifiedNotice = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get("verified") === "1",
+    () => false,
+  );
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -54,6 +60,12 @@ export default function LoginPage() {
           Create an account
         </Link>
       </p>
+
+      {verifiedNotice && (
+        <p role="status" className="mt-6 text-sm text-green-600">
+          Your email and phone are verified. Log in to continue.
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-4">
         <div>

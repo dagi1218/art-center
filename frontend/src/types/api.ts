@@ -198,6 +198,10 @@ export interface TokenRequest {
   token: string;
 }
 
+export interface EmailResendRequest {
+  email: string;
+}
+
 export interface SmsSendRequest {
   phoneNumber: string;
 }

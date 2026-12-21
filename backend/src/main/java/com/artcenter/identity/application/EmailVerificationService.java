@@ -64,10 +64,12 @@ public class EmailVerificationService {
         this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
     }
 
+    @Transactional(noRollbackFor = DomainException.class)
     public void sendVerification(UserAccount user) {
         issueAndDeliver(user);
     }
 
+    @Transactional(noRollbackFor = DomainException.class)
     public void resend(String email) {
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
         String rateKey = "email-resend:" + normalizedEmail;
@@ -86,7 +88,7 @@ public class EmailVerificationService {
     }
 
     public UserProfileResponse verify(String rawToken) {
-        EmailVerificationToken token = tokenRepository.findByTokenHash(VerificationHashes.sha256(rawToken))
+        EmailVerificationToken token = tokenRepository.findByTokenHash(TokenHashes.sha256(rawToken))
                 .orElseThrow(this::invalidToken);
         if (!token.isUsableAt(Instant.now())) {
             throw invalidToken();
@@ -113,7 +115,7 @@ public class EmailVerificationService {
         EmailVerificationToken token = tokenRepository.save(new EmailVerificationToken(
                 UUID.randomUUID(),
                 user.getId(),
-                VerificationHashes.sha256(rawToken),
+                TokenHashes.sha256(rawToken),
                 Instant.now().plus(tokenLifetime)
         ));
 

@@ -9,7 +9,6 @@ import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
 import com.artcenter.identity.application.PhoneVerificationService;
-import com.artcenter.identity.application.RegistrationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -279,5 +278,13 @@ class AuthControllerTest {
                 .content("{\"phoneNumber\":\"+251912345678\"}"))
             .andExpect(status().isTooManyRequests())
             .andExpect(jsonPath("$.code").value("SMS_OTP_RATE_LIMITED"));
+    }
+
+    @Test
+    void resendEmailVerificationReturnsAccepted() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/verify-email/resend")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"abebe@example.com\"}"))
+            .andExpect(status().isAccepted());
     }
 }

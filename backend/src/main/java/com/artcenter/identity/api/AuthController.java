@@ -16,11 +16,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import com.artcenter.identity.application.RegistrationService;
 
 
 /**
- * Public identity endpoints. Authentication is implemented in ART-16.
+ * Public identity endpoints for registration, verification, and authentication (ART-13..16).
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -78,6 +77,13 @@ public class AuthController {
     @Operation(summary = "Confirm email ownership with a single-use verification token (ART-14)")
     public UserProfileResponse verifyEmail(@Valid @RequestBody TokenRequest request) {
         return emailVerificationService.verify(request.token());
+    }
+
+    @PostMapping("/verify-email/resend")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Resend email verification link for an unverified account (ART-14)")
+    public void resendEmailVerification(@Valid @RequestBody EmailResendRequest request) {
+        emailVerificationService.resend(request.email());
     }
 
     @PostMapping("/sms/send")

@@ -77,6 +77,7 @@ public class PhoneVerificationService {
         rateLimiter.record("sms-send:" + normalizedPhone);
     }
 
+    @Transactional(noRollbackFor = DomainException.class)
     public void sendOtpForUser(UserAccount user) {
         if (user.isPhoneVerified() || user.getPhoneNumber() == null) {
             return;
@@ -111,7 +112,7 @@ public class PhoneVerificationService {
         if (!otp.isUsableAt(Instant.now(), maxAttempts) || !otp.getUserId().equals(user.getId())) {
             throw invalidOtp();
         }
-        if (!otp.matches(VerificationHashes.sha256(code))) {
+        if (!otp.matches(TokenHashes.sha256(code))) {
             otp.recordFailedAttempt(maxAttempts);
             throw invalidOtp();
         }
@@ -149,7 +150,7 @@ public class PhoneVerificationService {
                 UUID.randomUUID(),
                 user.getId(),
                 user.getPhoneNumber(),
-                VerificationHashes.sha256(rawOtp),
+                TokenHashes.sha256(rawOtp),
                 Instant.now().plus(otpLifetime)
         ));
 

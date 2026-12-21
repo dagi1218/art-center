@@ -61,7 +61,7 @@ public class RegistrationService {
 
         if (!rateLimiter.tryAcquire("register:" + email, registrationMaxPerHour, Duration.ofHours(1))) {
             throw new DomainException(
-                    HttpStatus.BAD_REQUEST,
+                    HttpStatus.TOO_MANY_REQUESTS,
                     "REGISTRATION_RATE_LIMITED",
                     "Too many registration attempts. Please try again later."
             );
