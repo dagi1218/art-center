@@ -5,6 +5,7 @@ import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.exception.GlobalExceptionHandler;
 import com.artcenter.identity.application.AuthCookieService;
 import com.artcenter.identity.application.AuthenticationService;
+import com.artcenter.identity.application.CurrentAccountService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
@@ -26,6 +27,8 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -62,6 +65,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private PhoneVerificationService phoneVerificationService;
+
+    @MockitoBean
+    private CurrentAccountService currentAccountService;
 
     @Test
     void loginReturnsProfileAndHttpOnlyCookies() throws Exception {
@@ -202,6 +208,35 @@ class AuthControllerTest {
         mockMvc.perform(post("/api/v1/auth/logout"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void currentAccountRequiresAuthentication() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void currentAccountReturnsProfileForAuthenticatedUser() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(currentAccountService.currentProfile()).thenReturn(new UserProfileResponse(
+                userId,
+                "abebe@example.com",
+                "+251912345678",
+                "Abebe",
+                "Bikila",
+                true,
+                true,
+                "ACTIVE",
+                Set.of("BUYER", "ARTIST")
+        ));
+
+        mockMvc.perform(get("/api/v1/auth/me").with(user(userId.toString()).roles("BUYER", "ARTIST")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(userId.toString()))
+                .andExpect(jsonPath("$.roles").isArray())
+                .andExpect(jsonPath("$.password").doesNotExist());
     }
 
     @Test

@@ -50,7 +50,9 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
 - **Cookies:** `POST /api/v1/auth/login` sets `HttpOnly`, `SameSite=Lax` cookies (`artcenter_access`, `artcenter_refresh`). Google OAuth2 enters at `/oauth2/authorization/google`. Always call `apiFetch(...)` with `credentials: "include"`—never store JWTs in `localStorage`.
 - **Session expiry and renewal (ART-18):** Access cookies last `JWT_ACCESS_EXPIRATION_MINUTES` (default 15). Refresh cookies last `JWT_REFRESH_EXPIRATION_DAYS` (default 7). `POST /api/v1/auth/refresh` uses the refresh cookie to issue a new access cookie and rotate the refresh cookie. `POST /api/v1/auth/logout` revokes the current refresh-token session and clears both cookies. A revoked or expired session cannot call protected operations. Session credentials stay in HttpOnly cookies and are not returned in JSON bodies, URLs, or logs.
 - **Role & Verification Enforcement:**
-  - Protected routes check active roles (`BUYER`, `ARTIST`, `CURATOR`, `INSTITUTION_REP`, `ADMIN`) via Spring Security `@PreAuthorize`.
+  - Protected routes check active roles (`BUYER`, `ARTIST`, `CURATOR`, `INSTITUTION_REP`, `ADMIN`) via Spring Security `@PreAuthorize` or `CurrentUserPort` / `AuthorizationService`.
+  - A role name is not proof of approval. Only `user_roles.authorization_state = ACTIVE` grants that role on the next request. Pending, rejected, suspended, or revoked assignments stay on the same account and do not remove unrelated ACTIVE roles.
+  - `GET /api/v1/auth/me` requires `CookieAuth` and returns the current `UserProfile`, including only currently ACTIVE roles.
   - Commercial/onboarding mutations (`x-requires-verified-contact: true` in `openapi.yaml`) also require `emailVerified == true && phoneVerified == true`.
 - **Idempotency (`idempotency_keys`):** `POST /artworks/{id}/reserve`, `POST /auctions/{id}/bids`, and `POST /auctions/{id}/buy-now` require header `Idempotency-Key: <uuid>` and run inside `@Transactional` blocks with PostgreSQL `PESSIMISTIC_WRITE` row locks (`SELECT ... FOR UPDATE`).
 

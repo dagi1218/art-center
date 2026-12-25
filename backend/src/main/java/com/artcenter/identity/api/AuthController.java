@@ -3,6 +3,7 @@ package com.artcenter.identity.api;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.application.AuthCookieService;
 import com.artcenter.identity.application.AuthenticationService;
+import com.artcenter.identity.application.CurrentAccountService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
@@ -13,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,7 +23,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 
 /**
- * Public identity endpoints for registration, verification, and authentication (ART-13..16, ART-18).
+ * Identity endpoints for registration, verification, authentication, and the current account (ART-13..18, ART-17, ART-20).
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -34,6 +36,7 @@ public class AuthController {
     private final RegistrationService registrationService;
     private final EmailVerificationService emailVerificationService;
     private final PhoneVerificationService phoneVerificationService;
+    private final CurrentAccountService currentAccountService;
 
     public AuthController(
             AuthenticationService authenticationService,
@@ -41,7 +44,8 @@ public class AuthController {
             JwtTokenService jwtTokenService,
             RegistrationService registrationService,
             EmailVerificationService emailVerificationService,
-            PhoneVerificationService phoneVerificationService
+            PhoneVerificationService phoneVerificationService,
+            CurrentAccountService currentAccountService
     ) {
         this.authenticationService = authenticationService;
         this.authCookieService = authCookieService;
@@ -49,6 +53,13 @@ public class AuthController {
         this.registrationService = registrationService;
         this.emailVerificationService = emailVerificationService;
         this.phoneVerificationService = phoneVerificationService;
+        this.currentAccountService = currentAccountService;
+    }
+
+    @GetMapping("/me")
+    @Operation(summary = "Get the current authenticated account and active roles (ART-17, ART-20)")
+    public UserProfileResponse currentAccount() {
+        return currentAccountService.currentProfile();
     }
 
     @PostMapping("/login")
