@@ -2,7 +2,9 @@ package com.artcenter.identity.application;
 
 import com.artcenter.identity.domain.ApplicationStatus;
 import com.artcenter.identity.domain.ArtistApplication;
+import com.artcenter.identity.domain.ArtistProfile;
 import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
+import com.artcenter.identity.infrastructure.ArtistProfileRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -21,10 +23,23 @@ import static org.mockito.Mockito.when;
 class ArtistDisplayNameAdapterTest {
 
     @Mock
+    private ArtistProfileRepository profileRepository;
+
+    @Mock
     private ArtistApplicationRepository applicationRepository;
 
     @InjectMocks
     private ArtistDisplayNameAdapter adapter;
+
+    @Test
+    void profileDisplayNameTakesPrecedenceOverApprovedApplication() {
+        UUID userId = UUID.randomUUID();
+        ArtistProfile profile = mock(ArtistProfile.class);
+        when(profile.getDisplayName()).thenReturn("Selam T. Studio");
+        when(profileRepository.findById(userId)).thenReturn(Optional.of(profile));
+
+        assertThat(adapter.findApprovedDisplayName(userId)).contains("Selam T. Studio");
+    }
 
     @Test
     void approvedApplicationReturnsDisplayName() {
