@@ -9,6 +9,7 @@ import com.artcenter.identity.application.CurrentAccountService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
+import com.artcenter.identity.application.PasswordRecoveryService;
 import com.artcenter.identity.application.PhoneVerificationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +69,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private CurrentAccountService currentAccountService;
+
+    @MockitoBean
+    private PasswordRecoveryService passwordRecoveryService;
 
     @Test
     void loginReturnsProfileAndHttpOnlyCookies() throws Exception {
@@ -391,5 +395,39 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"abebe@example.com\"}"))
             .andExpect(status().isAccepted());
+    }
+
+    @Test
+    void forgotPasswordReturnsAcceptedWithoutAuthentication() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password/forgot")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"unknown@example.com\"}"))
+            .andExpect(status().isAccepted());
+    }
+
+    @Test
+    void forgotPasswordRejectsInvalidEmail() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password/forgot")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"not-an-email\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void resetPasswordReturnsOk() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"reset-token\",\"newPassword\":\"NewStrongPass1!\"}"))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void resetPasswordRejectsShortPassword() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password/reset")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"reset-token\",\"newPassword\":\"short\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 }

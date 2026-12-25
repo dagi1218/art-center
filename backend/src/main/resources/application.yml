@@ -87,6 +87,8 @@ artcenter:
     sms-resend-cooldown-seconds: ${SMS_OTP_RESEND_COOLDOWN_SECONDS:60}
     sms-send-max-per-hour: ${SMS_OTP_SEND_MAX_PER_HOUR:5}
     registration-max-per-hour: ${REGISTRATION_MAX_PER_HOUR:10}
+    password-reset-token-expiration-minutes: ${PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES:30}
+    password-reset-max-per-hour: ${PASSWORD_RESET_MAX_PER_HOUR:5}
   storage:
     provider: ${MEDIA_STORAGE_PROVIDER:local}
     local-dir: ${MEDIA_LOCAL_DIR:./uploads}

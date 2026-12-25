@@ -35,6 +35,9 @@ public class UserAccount {
     @Column(name = "last_name", nullable = false)
     private String lastName;
 
+    @Column(length = 500)
+    private String bio;
+
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified;
 
@@ -124,6 +127,22 @@ public class UserAccount {
 
     public String getLastName() {
         return lastName;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public void updateBasicProfile(String firstName, String lastName, String bio) {
+        if (firstName != null) {
+            this.firstName = firstName;
+        }
+        if (lastName != null) {
+            this.lastName = lastName;
+        }
+        if (bio != null) {
+            this.bio = bio.isBlank() ? null : bio;
+        }
     }
 
     public boolean isEmailVerified() {

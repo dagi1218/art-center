@@ -53,6 +53,8 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
   - Protected routes check active roles (`BUYER`, `ARTIST`, `CURATOR`, `INSTITUTION_REP`, `ADMIN`) via Spring Security `@PreAuthorize` or `CurrentUserPort` / `AuthorizationService`.
   - A role name is not proof of approval. Only `user_roles.authorization_state = ACTIVE` grants that role on the next request. Pending, rejected, suspended, or revoked assignments stay on the same account and do not remove unrelated ACTIVE roles.
   - `GET /api/v1/auth/me` requires `CookieAuth` and returns the current `UserProfile`, including only currently ACTIVE roles.
+  - `POST /api/v1/auth/password/forgot` always returns `202` for a valid email so callers cannot tell whether the address is registered. Reset tokens are random, hashed, single-use, and expire after `PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES` (default 30). Requests are limited to `PASSWORD_RESET_MAX_PER_HOUR` (default 5). `POST /api/v1/auth/password/reset` replaces the password and revokes existing refresh sessions. The token stays in the email link and is not written to logs.
+  - `PATCH /api/v1/users/me` updates only the caller's first name, last name, and bio. It cannot change email, phone, verification flags, roles, or account status.
   - Commercial/onboarding mutations (`x-requires-verified-contact: true` in `openapi.yaml`) also require `emailVerified == true && phoneVerified == true`.
 - **Idempotency (`idempotency_keys`):** `POST /artworks/{id}/reserve`, `POST /auctions/{id}/bids`, and `POST /auctions/{id}/buy-now` require header `Idempotency-Key: <uuid>` and run inside `@Transactional` blocks with PostgreSQL `PESSIMISTIC_WRITE` row locks (`SELECT ... FOR UPDATE`).
 
