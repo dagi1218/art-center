@@ -7,6 +7,7 @@ import com.artcenter.auction.api.PublicBidResponse;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.domain.Bid;
+import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
 import com.artcenter.common.exception.DomainException;
@@ -17,6 +18,7 @@ import com.artcenter.identity.application.CurrentUserPort;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -83,6 +85,54 @@ public class BidService {
         );
     }
 
+    @Transactional
+    public void withdrawBid(UUID auctionId, UUID bidId) {
+        AuthenticatedUserSummary bidder = currentUserPort.requireCurrentUser();
+
+        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
+                .orElseThrow(() -> new DomainException(
+                        HttpStatus.NOT_FOUND,
+                        "AUCTION_NOT_FOUND",
+                        "Auction not found."
+                ));
+
+        Instant now = Instant.now();
+
+        if (auction.getStatus() != AuctionStatus.ACTIVE
+                || !now.isBefore(auction.getEndsAt())) {
+        throw new DomainException(
+                HttpStatus.CONFLICT,
+                "AUCTION_CLOSED",
+                "Bids cannot be withdrawn after the auction has closed."
+        );
+        }
+
+        Bid bid = bidRepository.findById(bidId)
+                .orElseThrow(() -> new DomainException(
+                        HttpStatus.NOT_FOUND,
+                        "BID_NOT_FOUND",
+                        "Bid not found."
+                ));
+
+        if (!bid.getAuctionId().equals(auctionId)) {
+        throw new DomainException(
+                HttpStatus.NOT_FOUND,
+                "BID_NOT_FOUND",
+                "Bid not found."
+        );
+        }
+
+        if (!bid.getBidderId().equals(bidder.id())) {
+        throw new DomainException(
+                HttpStatus.FORBIDDEN,
+                "BID_WITHDRAWAL_FORBIDDEN",
+                "You can only withdraw your own bids."
+        );
+        }
+
+        bid.withdraw();
+        }
+
     private BidResponse placeBidWithinTransaction(
             UUID auctionId,
             PlaceBidRequest request,
@@ -110,7 +160,10 @@ public class BidService {
         }
 
         BigDecimal minimumBid = bidRepository
-                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId)
+                .findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
+                        auctionId,
+                        BidStatus.ACTIVE
+                )
                 .map(highestBid ->
                         highestBid.getAmount().add(auction.getBidIncrement())
                 )
@@ -162,7 +215,8 @@ public class BidService {
                 .map(bid -> new PublicBidResponse(
                         bid.getId(),
                         bid.getAmount(),
-                        bid.getCreatedAt()
+                        bid.getCreatedAt(),
+                        bid.getStatus()
                 ))
                 .toList();
     }
