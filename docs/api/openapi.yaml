@@ -811,6 +811,23 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   /artists/me/profile:
+    get:
+      summary: View authenticated approved artist's professional profile (ART-116)
+      x-required-roles: [ARTIST]
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Artist professional profile (including PRIVATE visibility)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistPublicProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     patch:
       summary: Update approved artist's professional profile & commission rates (ART-116)
       x-required-roles: [ARTIST]
@@ -826,6 +843,25 @@ paths:
       responses:
         "200":
           description: Artist profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistPublicProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artists/me/commission-rates:
+    delete:
+      summary: Remove displayed optional commission rates and turn off openForCommissions (ART-116)
+      x-required-roles: [ARTIST]
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Commission rates cleared
           content:
             application/json:
               schema:
@@ -3095,6 +3131,30 @@ components:
           type: string
           format: date-time
 
+    CommissionRateItem:
+      type: object
+      required: [category, startingPriceEtb]
+      properties:
+        category:
+          type: string
+          maxLength: 80
+          example: Custom Oil Portrait
+        startingPriceEtb:
+          type: number
+          minimum: 0
+          example: 18000
+        unit:
+          type: string
+          maxLength: 60
+          example: per canvas (60x80cm)
+        turnaroundEstimate:
+          type: string
+          maxLength: 80
+          example: 3–4 weeks
+        notes:
+          type: string
+          maxLength: 500
+
     ArtistPublicProfile:
       type: object
       required: [artistId, displayName, verifiedArtist, openForCommissions]
@@ -3103,10 +3163,24 @@ components:
           type: string
         displayName:
           type: string
+        headline:
+          type: string
         primaryMedium:
           type: string
         bio:
           type: string
+        location:
+          type: string
+        websiteUrl:
+          type: string
+        socialLinks:
+          type: array
+          items:
+            type: string
+        portfolioUrls:
+          type: array
+          items:
+            type: string
         verifiedArtist:
           type: boolean
         openForCommissions:
@@ -3115,21 +3189,74 @@ components:
           type: number
           minimum: 0
           example: 15000
+        commissionRatesNote:
+          type: string
+        commissionRates:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommissionRateItem"
+        commissionRatesDisclaimer:
+          type: string
+        visibility:
+          type: string
+          enum: [PUBLIC, PRIVATE]
         averageRating:
           type: number
           example: 4.8
+        updatedAt:
+          type: string
+          format: date-time
 
     UpdateArtistProfileRequest:
       type: object
       properties:
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        headline:
+          type: string
+          maxLength: 160
         bio:
           type: string
           maxLength: 2000
+        location:
+          type: string
+          maxLength: 120
+        primaryMedium:
+          type: string
+          maxLength: 80
+        websiteUrl:
+          type: string
+          maxLength: 500
+        socialLinks:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+        portfolioUrls:
+          type: array
+          maxItems: 12
+          items:
+            type: string
         openForCommissions:
           type: boolean
         startingCommissionEtb:
           type: number
           minimum: 0
+        clearStartingCommission:
+          type: boolean
+        commissionRatesNote:
+          type: string
+          maxLength: 1000
+        commissionRates:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/CommissionRateItem"
+        visibility:
+          type: string
+          enum: [PUBLIC, PRIVATE]
 
     CreateArtworkRequest:
       type: object

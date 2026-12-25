@@ -91,6 +91,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/institutions/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/institutions", "/api/v1/institutions/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/artists/me/profile").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/artists/*").permitAll()
                         .requestMatchers(
                                 "/api/v1/health",
                                 "/api/v1/auth/**",
