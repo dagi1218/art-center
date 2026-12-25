@@ -58,21 +58,37 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                    objectMapper.writeValue(response.getWriter(), new ApiError(
-                            Instant.now(),
-                            HttpStatus.UNAUTHORIZED.value(),
-                            "Unauthorized",
-                            "UNAUTHENTICATED",
-                            "Authentication is required.",
-                            request.getRequestURI(),
-                            null,
-                            MDC.get(CorrelationIdFilter.MDC_KEY)
-                    ));
-                }))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            objectMapper.writeValue(response.getWriter(), new ApiError(
+                                    Instant.now(),
+                                    HttpStatus.UNAUTHORIZED.value(),
+                                    "Unauthorized",
+                                    "UNAUTHENTICATED",
+                                    "Authentication is required.",
+                                    request.getRequestURI(),
+                                    null,
+                                    MDC.get(CorrelationIdFilter.MDC_KEY)
+                            ));
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            objectMapper.writeValue(response.getWriter(), new ApiError(
+                                    Instant.now(),
+                                    HttpStatus.FORBIDDEN.value(),
+                                    "Forbidden",
+                                    "FORBIDDEN",
+                                    "You do not have permission to perform this operation.",
+                                    request.getRequestURI(),
+                                    null,
+                                    MDC.get(CorrelationIdFilter.MDC_KEY)
+                            ));
+                        }))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/institutions/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/institutions", "/api/v1/institutions/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artists/me/profile").authenticated()

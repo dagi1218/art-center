@@ -1,13 +1,13 @@
 package com.artcenter.identity.domain;
 
+import java.time.Instant;
+import java.util.UUID;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-
-import java.time.Instant;
-import java.util.UUID;
 
 /**
  * Role assignment record matching V1__init.sql user_roles table.
@@ -64,5 +64,13 @@ public class UserRole {
 
     public void activate() {
         this.authorizationState = "ACTIVE";
+    }
+
+    public boolean isActive() {
+        return "ACTIVE".equals(authorizationState);
+    }
+
+    public void changeAuthorizationState(String authorizationState) {
+        this.authorizationState = authorizationState;
     }
 }

@@ -1,0 +1,313 @@
+
+package com.artcenter.auction.application;
+
+import com.artcenter.auction.api.BidResponse;
+import com.artcenter.auction.api.PlaceBidRequest;
+import com.artcenter.auction.domain.Auction;
+import com.artcenter.auction.domain.Bid;
+import com.artcenter.auction.domain.AuctionStatus;
+import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.common.exception.DomainException;
+import com.artcenter.common.idempotency.application.IdempotencyResult;
+import com.artcenter.common.idempotency.application.IdempotencyService;
+import com.artcenter.identity.application.AuthenticatedUserSummary;
+import com.artcenter.identity.application.CurrentUserPort;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class BidServiceTest {
+
+    @Mock
+    private AuctionRepository auctionRepository;
+
+    @Mock
+    private BidRepository bidRepository;
+
+    @Mock
+    private CurrentUserPort currentUserPort;
+
+    @Mock
+    private IdempotencyService idempotencyService;
+
+    private BidEligibilityValidator eligibilityValidator;
+    private BidService bidService;
+
+    private UUID auctionId;
+    private AuthenticatedUserSummary buyer;
+
+    @BeforeEach
+    void setUp() {
+        eligibilityValidator = new BidEligibilityValidator();
+
+        bidService = new BidService(
+                auctionRepository,
+                bidRepository,
+                currentUserPort,
+                eligibilityValidator,
+                idempotencyService
+        );
+
+        auctionId = UUID.randomUUID();
+
+        buyer = new AuthenticatedUserSummary(
+                UUID.randomUUID(),
+                "buyer@example.com",
+                true,
+                true,
+                "ACTIVE",
+                Set.of("BUYER")
+        );
+
+        when(currentUserPort.requireCurrentUser())
+                .thenReturn(buyer);
+
+        // Execute the supplied business operation so these tests
+        // exercise the actual BidService logic.
+        when(idempotencyService.execute(
+                any(UUID.class),
+                anyString(),
+                any(UUID.class),
+                any(),
+                anyInt(),
+                eq(BidResponse.class),
+                any()
+        )).thenAnswer(invocation -> {
+            Supplier<BidResponse> action = invocation.getArgument(6);
+
+            return new IdempotencyResult<>(
+                    201,
+                    action.get(),
+                    false
+            );
+        });
+    }
+
+    @Test
+    void shouldAcceptFirstBidAtStartingPrice() {
+        Auction auction = createActiveAuction();
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+
+        when(bidRepository
+                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId))
+                .thenReturn(Optional.empty());
+
+        when(bidRepository.save(any(Bid.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PlaceBidRequest request =
+                new PlaceBidRequest(new BigDecimal("100.00"));
+
+        IdempotencyResult<BidResponse> result = bidService.placeBid(
+                auctionId,
+                request,
+                UUID.randomUUID()
+        );
+
+        assertThat(result.status()).isEqualTo(201);
+        assertThat(result.replayed()).isFalse();
+        assertThat(result.body().amount())
+                .isEqualByComparingTo("100.00");
+
+        verify(bidRepository).save(any(Bid.class));
+    }
+
+    @Test
+    void shouldRejectFirstBidBelowStartingPrice() {
+        Auction auction = createActiveAuction();
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+
+        when(bidRepository
+                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId))
+                .thenReturn(Optional.empty());
+
+        PlaceBidRequest request =
+                new PlaceBidRequest(new BigDecimal("90.00"));
+
+        assertThatThrownBy(() -> bidService.placeBid(
+                auctionId,
+                request,
+                UUID.randomUUID()
+        )).isInstanceOf(DomainException.class);
+
+        verify(bidRepository, never()).save(any(Bid.class));
+    }
+
+    @Test
+    void shouldRequireHighestBidPlusIncrement() {
+        Auction auction = createActiveAuction();
+
+        Bid previousBid = Bid.create(
+                auctionId,
+                UUID.randomUUID(),
+                new BigDecimal("100.00")
+        );
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+
+        when(bidRepository
+                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId))
+                .thenReturn(Optional.of(previousBid));
+
+        when(bidRepository.save(any(Bid.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PlaceBidRequest request =
+                new PlaceBidRequest(new BigDecimal("110.00"));
+
+        IdempotencyResult<BidResponse> result = bidService.placeBid(
+                auctionId,
+                request,
+                UUID.randomUUID()
+        );
+
+        assertThat(result.body().amount())
+                .isEqualByComparingTo("110.00");
+
+        verify(bidRepository).save(any(Bid.class));
+    }
+
+    @Test
+    void shouldRejectBidBelowRequiredIncrement() {
+        Auction auction = createActiveAuction();
+
+        Bid previousBid = Bid.create(
+                auctionId,
+                UUID.randomUUID(),
+                new BigDecimal("100.00")
+        );
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+
+        when(bidRepository
+                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId))
+                .thenReturn(Optional.of(previousBid));
+
+        PlaceBidRequest request =
+                new PlaceBidRequest(new BigDecimal("105.00"));
+
+        assertThatThrownBy(() -> bidService.placeBid(
+                auctionId,
+                request,
+                UUID.randomUUID()
+        )).isInstanceOf(DomainException.class);
+
+        verify(bidRepository, never()).save(any(Bid.class));
+    }
+
+    @Test
+    void shouldRejectBidOnInactiveAuction() {
+        Auction auction = createActiveAuction();
+        auction.close();
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+
+        PlaceBidRequest request =
+                new PlaceBidRequest(new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> bidService.placeBid(
+                auctionId,
+                request,
+                UUID.randomUUID()
+        )).isInstanceOf(DomainException.class);
+
+        verify(bidRepository, never()).save(any(Bid.class));
+    }
+
+    @Test
+    void shouldRejectBidWhenAuctionDoesNotExist() {
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.empty());
+
+        PlaceBidRequest request =
+                new PlaceBidRequest(new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> bidService.placeBid(
+                auctionId,
+                request,
+                UUID.randomUUID()
+        )).isInstanceOf(DomainException.class);
+
+        verify(bidRepository, never()).save(any(Bid.class));
+    }
+
+    @Test
+    void shouldRejectBuyerWithInactiveAccount() {
+        AuthenticatedUserSummary inactiveBuyer =
+                new AuthenticatedUserSummary(
+                        UUID.randomUUID(),
+                        "inactive@example.com",
+                        true,
+                        true,
+                        "PENDING_VERIFICATION",
+                        Set.of("BUYER")
+                );
+
+        when(currentUserPort.requireCurrentUser())
+                .thenReturn(inactiveBuyer);
+
+        PlaceBidRequest request =
+                new PlaceBidRequest(new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> bidService.placeBid(
+                auctionId,
+                request,
+                UUID.randomUUID()
+        )).isInstanceOf(DomainException.class);
+
+        verify(auctionRepository, never())
+                .findByIdForUpdate(any(UUID.class));
+
+        verify(bidRepository, never()).save(any(Bid.class));
+    }
+
+    private Auction createActiveAuction() {
+        Instant now = Instant.now();
+
+        Auction auction = Auction.create(
+                auctionId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                new BigDecimal("100.00"),
+                null,
+                null,
+                new BigDecimal("10.00"),
+                now.minusSeconds(60),
+                now.plusSeconds(3600)
+        );
+
+        auction.approve();
+        auction.activate();
+
+        assertThat(auction.getStatus())
+                .isEqualTo(AuctionStatus.ACTIVE);
+
+        return auction;
+    }
+}
