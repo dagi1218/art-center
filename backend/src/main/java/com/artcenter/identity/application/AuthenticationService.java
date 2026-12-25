@@ -20,7 +20,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Authenticates email/password credentials and issues the ART-16 cookie session.
+ * Authenticates email/password credentials and manages the ART-16/ART-18 cookie session.
  */
 @Service
 public class AuthenticationService {
@@ -73,26 +73,115 @@ public class AuthenticationService {
         denyIfNotPermitted(user);
         loginAttemptLimiter.reset(email);
 
-        Set<String> roles = userRoleRepository
-                .findAllByUserIdAndAuthorizationState(user.getId(), "ACTIVE")
-                .stream()
-                .map(UserRole::getRoleType)
-                .collect(Collectors.toUnmodifiableSet());
+        return issueSession(user, activeRoles(user.getId()));
+    }
 
-        JwtTokenService.IssuedToken accessToken = jwtTokenService.issueAccessToken(user.getId(), roles);
+    @Transactional
+    public LoginResult refresh(String refreshCookie) {
+        RefreshToken stored = requireUsableRefreshToken(refreshCookie);
+        UserAccount user = userAccountRepository.findById(stored.getUserId()).orElseThrow(this::unauthenticated);
+        if (!isPermitted(user)) {
+            stored.revoke();
+            throw unauthenticated();
+        }
+
+        stored.revoke();
+        Set<String> roles = activeRoles(user.getId());
+        return issueSession(user, roles);
+    }
+
+    @Transactional
+    public void logout(String refreshCookie, String accessCookie) {
+        RefreshToken stored = findRefreshToken(refreshCookie).orElse(null);
+        if (stored != null && stored.isUsable()) {
+            stored.revoke();
+            return;
+        }
+        if (stored != null && stored.getRevokedAt() != null) {
+            revokeActiveSessions(stored.getUserId());
+            throw unauthenticated();
+        }
+
+        UUID sessionId = sessionIdFromAccessCookie(accessCookie);
+        RefreshToken session = refreshTokenRepository.findById(sessionId).orElseThrow(this::unauthenticated);
+        if (!session.isUsable()) {
+            throw unauthenticated();
+        }
+        session.revoke();
+    }
+
+    private LoginResult issueSession(UserAccount user, Set<String> roles) {
+        UUID sessionId = UUID.randomUUID();
         JwtTokenService.IssuedToken refreshToken = jwtTokenService.issueRefreshToken(user.getId());
         refreshTokenRepository.save(new RefreshToken(
-                UUID.randomUUID(),
+                sessionId,
                 user.getId(),
                 TokenHashes.sha256(refreshToken.value()),
                 refreshToken.expiresAt()
         ));
-
+        JwtTokenService.IssuedToken accessToken = jwtTokenService.issueAccessToken(user.getId(), roles, sessionId);
         return new LoginResult(
                 UserProfileResponse.from(user, roles),
                 accessToken.value(),
                 refreshToken.value()
         );
+    }
+
+    private RefreshToken requireUsableRefreshToken(String refreshCookie) {
+        RefreshToken stored = findRefreshToken(refreshCookie).orElseThrow(this::unauthenticated);
+        if (stored.getRevokedAt() != null) {
+            revokeActiveSessions(stored.getUserId());
+            throw unauthenticated();
+        }
+        if (!stored.isUsable()) {
+            stored.revoke();
+            throw unauthenticated();
+        }
+        try {
+            UUID userId = jwtTokenService.parseRefreshToken(refreshCookie);
+            if (!userId.equals(stored.getUserId())) {
+                stored.revoke();
+                throw unauthenticated();
+            }
+        } catch (IllegalArgumentException ex) {
+            stored.revoke();
+            throw unauthenticated();
+        }
+        return stored;
+    }
+
+    private java.util.Optional<RefreshToken> findRefreshToken(String refreshCookie) {
+        if (refreshCookie == null || refreshCookie.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        return refreshTokenRepository.findByTokenHash(TokenHashes.sha256(refreshCookie));
+    }
+
+    private UUID sessionIdFromAccessCookie(String accessCookie) {
+        if (accessCookie == null || accessCookie.isBlank()) {
+            throw unauthenticated();
+        }
+        try {
+            return jwtTokenService.parseAccessToken(accessCookie).sessionId();
+        } catch (IllegalArgumentException ex) {
+            throw unauthenticated();
+        }
+    }
+
+    private void revokeActiveSessions(UUID userId) {
+        refreshTokenRepository.findAllByUserIdAndRevokedAtIsNull(userId).forEach(RefreshToken::revoke);
+    }
+
+    private Set<String> activeRoles(UUID userId) {
+        return userRoleRepository
+                .findAllByUserIdAndAuthorizationState(userId, "ACTIVE")
+                .stream()
+                .map(UserRole::getRoleType)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private boolean isPermitted(UserAccount user) {
+        return "ACTIVE".equals(user.getAccountStatus()) && user.isEmailVerified() && user.isPhoneVerified();
     }
 
     private void denyIfNotPermitted(UserAccount user) {
@@ -103,7 +192,7 @@ public class AuthenticationService {
         if ("DEACTIVATED".equals(status)) {
             throw new DomainException(HttpStatus.FORBIDDEN, "ACCOUNT_DEACTIVATED", "This account is deactivated.");
         }
-        if (!"ACTIVE".equals(status) || !user.isEmailVerified() || !user.isPhoneVerified()) {
+        if (!isPermitted(user)) {
             throw new DomainException(
                     HttpStatus.FORBIDDEN,
                     "ACCOUNT_NOT_VERIFIED",
@@ -114,6 +203,10 @@ public class AuthenticationService {
 
     private DomainException invalidCredentials() {
         return new DomainException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS, INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    private DomainException unauthenticated() {
+        return new DomainException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication is required.");
     }
 
     public record LoginResult(UserProfileResponse profile, String accessToken, String refreshToken) {

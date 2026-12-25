@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import jakarta.servlet.http.Cookie;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -23,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -134,6 +136,74 @@ class AuthControllerTest {
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_VERIFIED"));
     }
+    @Test
+    void refreshReturnsProfileAndRotatedCookies() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(authenticationService.refresh("refresh-token")).thenReturn(new AuthenticationService.LoginResult(
+                new UserProfileResponse(
+                        userId,
+                        "abebe@example.com",
+                        "+251912345678",
+                        "Abebe",
+                        "Bikila",
+                        true,
+                        true,
+                        "ACTIVE",
+                        Set.of("BUYER")
+                ),
+                "new-access-token",
+                "new-refresh-token"
+        ));
+        when(jwtTokenService.accessLifetime()).thenReturn(Duration.ofMinutes(15));
+        when(jwtTokenService.refreshLifetime()).thenReturn(Duration.ofDays(7));
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(new Cookie("artcenter_refresh", "refresh-token")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(userId.toString()))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(cookie().httpOnly("artcenter_access", true))
+                .andExpect(cookie().value("artcenter_access", "new-access-token"))
+                .andExpect(cookie().value("artcenter_refresh", "new-refresh-token"));
+    }
+
+    @Test
+    void refreshWithoutAValidSessionReturns401() throws Exception {
+        when(authenticationService.refresh(null)).thenThrow(new DomainException(
+                HttpStatus.UNAUTHORIZED,
+                "UNAUTHENTICATED",
+                "Authentication is required."
+        ));
+
+        mockMvc.perform(post("/api/v1/auth/refresh"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+                .andExpect(cookie().maxAge("artcenter_access", 0))
+                .andExpect(cookie().maxAge("artcenter_refresh", 0));
+    }
+
+    @Test
+    void logoutClearsSessionCookies() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .cookie(new Cookie("artcenter_refresh", "refresh-token")))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge("artcenter_access", 0))
+                .andExpect(cookie().maxAge("artcenter_refresh", 0));
+    }
+
+    @Test
+    void logoutWithoutASessionReturns401() throws Exception {
+        doThrow(new DomainException(
+                HttpStatus.UNAUTHORIZED,
+                "UNAUTHENTICATED",
+                "Authentication is required."
+        )).when(authenticationService).logout(null, null);
+
+        mockMvc.perform(post("/api/v1/auth/logout"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
     @Test
     void registrationReturns201WithPendingProfile() throws Exception {
         UUID userId = UUID.randomUUID();

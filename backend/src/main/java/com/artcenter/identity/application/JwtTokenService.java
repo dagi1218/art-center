@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Issues and validates HMAC JWTs for the ART-16 cookie session.
+ * Issues and validates HMAC JWTs for the ART-16/ART-18 cookie session.
  */
 @Service
 public class JwtTokenService {
@@ -46,12 +46,12 @@ public class JwtTokenService {
         this.refreshLifetime = Duration.ofDays(refreshExpirationDays);
     }
 
-    public IssuedToken issueAccessToken(UUID userId, Set<String> roles) {
-        return issue(userId, roles, ACCESS_TYPE, accessLifetime);
+    public IssuedToken issueAccessToken(UUID userId, Set<String> roles, UUID sessionId) {
+        return issue(userId, roles, ACCESS_TYPE, accessLifetime, sessionId);
     }
 
     public IssuedToken issueRefreshToken(UUID userId) {
-        return issue(userId, Set.of(), REFRESH_TYPE, refreshLifetime);
+        return issue(userId, Set.of(), REFRESH_TYPE, refreshLifetime, null);
     }
 
     public AuthenticatedJwt parseAccessToken(String token) {
@@ -59,7 +59,15 @@ public class JwtTokenService {
         List<String> roles = claims.getClaim("roles") instanceof List<?> raw
                 ? raw.stream().map(String::valueOf).toList()
                 : List.of();
-        return new AuthenticatedJwt(UUID.fromString(claims.getSubject()), Set.copyOf(roles));
+        return new AuthenticatedJwt(
+                UUID.fromString(claims.getSubject()),
+                Set.copyOf(roles),
+                sessionId(claims)
+        );
+    }
+
+    public UUID parseRefreshToken(String token) {
+        return UUID.fromString(parse(token, REFRESH_TYPE).getSubject());
     }
 
     public Duration accessLifetime() {
@@ -70,18 +78,21 @@ public class JwtTokenService {
         return refreshLifetime;
     }
 
-    private IssuedToken issue(UUID userId, Set<String> roles, String type, Duration lifetime) {
+    private IssuedToken issue(UUID userId, Set<String> roles, String type, Duration lifetime, UUID sessionId) {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(lifetime);
         try {
-            JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
                     .subject(userId.toString())
                     .jwtID(UUID.randomUUID().toString())
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(expiresAt))
                     .claim("typ", type)
-                    .claim("roles", List.copyOf(roles))
-                    .build();
+                    .claim("roles", List.copyOf(roles));
+            if (sessionId != null) {
+                builder.claim("sid", sessionId.toString());
+            }
+            JWTClaimsSet claims = builder.build();
             SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
             jwt.sign(new MACSigner(secret));
             return new IssuedToken(jwt.serialize(), expiresAt);
@@ -110,9 +121,21 @@ public class JwtTokenService {
         }
     }
 
+    private UUID sessionId(JWTClaimsSet claims) {
+        try {
+            String sid = claims.getStringClaim("sid");
+            if (sid == null || sid.isBlank()) {
+                throw new IllegalArgumentException("Access token is missing a session id.");
+            }
+            return UUID.fromString(sid);
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Invalid token.", ex);
+        }
+    }
+
     public record IssuedToken(String value, Instant expiresAt) {
     }
 
-    public record AuthenticatedJwt(UUID userId, Set<String> roles) {
+    public record AuthenticatedJwt(UUID userId, Set<String> roles, UUID sessionId) {
     }
 }

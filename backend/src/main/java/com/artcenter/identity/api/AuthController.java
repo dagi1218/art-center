@@ -1,5 +1,6 @@
 package com.artcenter.identity.api;
 
+import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.application.AuthCookieService;
 import com.artcenter.identity.application.AuthenticationService;
 import com.artcenter.identity.application.JwtTokenService;
@@ -8,6 +9,7 @@ import com.artcenter.identity.application.EmailVerificationService;
 import com.artcenter.identity.application.PhoneVerificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -19,7 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 
 /**
- * Public identity endpoints for registration, verification, and authentication (ART-13..16).
+ * Public identity endpoints for registration, verification, and authentication (ART-13..16, ART-18).
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -66,6 +68,41 @@ public class AuthController {
         return result.profile();
 
     }
+
+    @PostMapping("/refresh")
+    @Operation(summary = "Rotate the short-lived access JWT using the HttpOnly refresh cookie (ART-18)")
+    public UserProfileResponse refresh(HttpServletRequest request, HttpServletResponse response) {
+        try {
+            AuthenticationService.LoginResult result = authenticationService.refresh(
+                    authCookieService.readCookie(request, JwtTokenService.REFRESH_COOKIE).orElse(null)
+            );
+            authCookieService.writeSessionCookies(
+                    response,
+                    result.accessToken(),
+                    result.refreshToken(),
+                    jwtTokenService.accessLifetime(),
+                    jwtTokenService.refreshLifetime()
+            );
+            return result.profile();
+        } catch (DomainException ex) {
+            if (ex.getStatus() == HttpStatus.UNAUTHORIZED) {
+                authCookieService.clearSessionCookies(response);
+            }
+            throw ex;
+        }
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Terminate the current session and revoke its refresh token (ART-18)")
+    public void logout(HttpServletRequest request, HttpServletResponse response) {
+        authenticationService.logout(
+                authCookieService.readCookie(request, JwtTokenService.REFRESH_COOKIE).orElse(null),
+                authCookieService.readCookie(request, JwtTokenService.ACCESS_COOKIE).orElse(null)
+        );
+        authCookieService.clearSessionCookies(response);
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Register an account pending email and phone verification (ART-13)")

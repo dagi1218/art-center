@@ -49,6 +49,10 @@ public class RefreshToken {
         this.createdAt = Instant.now();
     }
 
+    public UUID getId() {
+        return id;
+    }
+
     public UUID getUserId() {
         return userId;
     }
@@ -59,5 +63,15 @@ public class RefreshToken {
 
     public Instant getRevokedAt() {
         return revokedAt;
+    }
+
+    public boolean isUsable() {
+        return revokedAt == null && expiresAt.isAfter(Instant.now());
+    }
+
+    public void revoke() {
+        if (revokedAt == null) {
+            revokedAt = Instant.now();
+        }
     }
 }

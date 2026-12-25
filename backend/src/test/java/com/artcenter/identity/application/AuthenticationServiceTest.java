@@ -44,6 +44,9 @@ class AuthenticationServiceTest {
     @Autowired
     private LoginAttemptLimiter loginAttemptLimiter;
 
+    @Autowired
+    private JwtTokenService jwtTokenService;
+
     @Test
     void validCredentialsIssueSessionTokensAndLoadRoles() {
         UserAccount user = createUser("abebe@example.com", "StrongPassword123!", true, true, "ACTIVE");
@@ -61,6 +64,39 @@ class AuthenticationServiceTest {
         assertThat(refreshTokenRepository.findAll())
                 .filteredOn(token -> token.getUserId().equals(user.getId()))
                 .hasSize(1);
+        assertThat(jwtTokenService.parseAccessToken(result.accessToken()).sessionId())
+                .isEqualTo(refreshTokenRepository.findAll().stream()
+                        .filter(token -> token.getUserId().equals(user.getId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .getId());
+    }
+
+    @Test
+    void refreshRotatesTheSessionAndLogoutRevokesIt() {
+        UserAccount user = createUser("refresh@example.com", "StrongPassword123!", true, true, "ACTIVE");
+        AuthenticationService.LoginResult login = authenticationService.login(
+                new LoginRequest("refresh@example.com", "StrongPassword123!")
+        );
+
+        AuthenticationService.LoginResult refreshed = authenticationService.refresh(login.refreshToken());
+        assertThat(refreshed.accessToken()).isNotBlank();
+        assertThat(refreshed.refreshToken()).isNotEqualTo(login.refreshToken());
+        assertThat(refreshTokenRepository.findAll())
+                .filteredOn(token -> token.getUserId().equals(user.getId()) && token.getRevokedAt() == null)
+                .hasSize(1);
+
+        authenticationService.logout(refreshed.refreshToken(), refreshed.accessToken());
+        assertThat(refreshTokenRepository.findAll())
+                .filteredOn(token -> token.getUserId().equals(user.getId()) && token.getRevokedAt() == null)
+                .isEmpty();
+        assertThatThrownBy(() -> authenticationService.refresh(refreshed.refreshToken()))
+                .isInstanceOf(DomainException.class)
+                .satisfies(exception -> {
+                    DomainException domainException = (DomainException) exception;
+                    assertThat(domainException.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
+                    assertThat(domainException.getCode()).isEqualTo("UNAUTHENTICATED");
+                });
     }
 
     @Test

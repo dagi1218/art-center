@@ -3,6 +3,7 @@ package com.artcenter.common.config;
 import com.artcenter.common.exception.ApiError;
 import com.artcenter.identity.application.JwtCookieAuthenticationFilter;
 import com.artcenter.identity.application.JwtTokenService;
+import com.artcenter.identity.infrastructure.RefreshTokenRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
 import com.artcenter.identity.infrastructure.UserRoleRepository;
 import com.artcenter.common.config.CorrelationIdFilter;
@@ -50,7 +51,8 @@ public class SecurityConfig {
             ObjectMapper objectMapper,
             ObjectProvider<JwtTokenService> jwtTokenService,
             ObjectProvider<UserAccountRepository> userAccountRepository,
-            ObjectProvider<UserRoleRepository> userRoleRepository
+            ObjectProvider<UserRoleRepository> userRoleRepository,
+            ObjectProvider<RefreshTokenRepository> refreshTokenRepository
     ) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -90,9 +92,10 @@ public class SecurityConfig {
         JwtTokenService tokens = jwtTokenService.getIfAvailable();
         UserAccountRepository users = userAccountRepository.getIfAvailable();
         UserRoleRepository roles = userRoleRepository.getIfAvailable();
-        if (tokens != null && users != null && roles != null) {
+        RefreshTokenRepository refreshTokens = refreshTokenRepository.getIfAvailable();
+        if (tokens != null && users != null && roles != null && refreshTokens != null) {
             http.addFilterBefore(
-                    new JwtCookieAuthenticationFilter(tokens, users, roles),
+                    new JwtCookieAuthenticationFilter(tokens, users, roles, refreshTokens),
                     UsernamePasswordAuthenticationFilter.class
             );
         }
