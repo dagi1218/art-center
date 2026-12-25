@@ -18,6 +18,7 @@ export function ApplyWorkspace({
 }) {
   const queryClient = useQueryClient();
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+  const [isResubmitting, setIsResubmitting] = useState(false);
 
   const {
     data: existingApplication,
@@ -99,8 +100,28 @@ export function ApplyWorkspace({
                 </Link>
               </div>
             </section>
-          ) : existingApplication ? (
-            <ApplicationStatusCard application={existingApplication} />
+          ) : existingApplication && !isResubmitting ? (
+            <ApplicationStatusCard
+              application={existingApplication}
+              onResubmit={() => {
+                setBannerMessage(null);
+                setIsResubmitting(true);
+              }}
+            />
+          ) : existingApplication && isResubmitting ? (
+            <ArtistApplicationForm
+              mode="resubmit"
+              initialApplication={existingApplication}
+              onNotice={setBannerMessage}
+              onCancel={() => setIsResubmitting(false)}
+              onSuccess={(updated) => {
+                setIsResubmitting(false);
+                queryClient.setQueryData(["onboarding", "artist", "application"], updated);
+                void queryClient.invalidateQueries({
+                  queryKey: ["onboarding", "artist", "history"],
+                });
+              }}
+            />
           ) : (
             <ArtistApplicationForm
               invitationToken={initialInvitationToken}

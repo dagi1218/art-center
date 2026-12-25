@@ -190,4 +190,52 @@ public class ArtistApplication {
         this.portfolioUrls = portfolioUrls == null ? List.of() : List.copyOf(portfolioUrls);
         this.statement = statement;
     }
+
+    public void approve(UUID reviewerId, String note) {
+        if (this.status != ApplicationStatus.PENDING) {
+            throw new IllegalStateException("Only PENDING artist applications can be approved.");
+        }
+        this.status = ApplicationStatus.APPROVED;
+        this.reviewerId = reviewerId;
+        this.reviewerNote = note;
+        this.reviewedAt = Instant.now();
+    }
+
+    public void reject(UUID reviewerId, String reason) {
+        if (this.status != ApplicationStatus.PENDING) {
+            throw new IllegalStateException("Only PENDING artist applications can be rejected.");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A rejection reason is required.");
+        }
+        this.status = ApplicationStatus.REJECTED;
+        this.reviewerId = reviewerId;
+        this.reviewerNote = reason.trim();
+        this.reviewedAt = Instant.now();
+    }
+
+    public void resubmit(
+            String displayName,
+            String location,
+            String primaryMedium,
+            String websiteUrl,
+            List<String> portfolioUrls,
+            String statement,
+            boolean declarationsConfirmed
+    ) {
+        if (this.status != ApplicationStatus.REJECTED) {
+            throw new IllegalStateException("Only REJECTED artist applications can be resubmitted.");
+        }
+        this.displayName = displayName;
+        this.location = location;
+        this.primaryMedium = primaryMedium;
+        this.websiteUrl = websiteUrl;
+        this.portfolioUrls = portfolioUrls == null ? List.of() : List.copyOf(portfolioUrls);
+        this.statement = statement;
+        this.declarationsConfirmed = declarationsConfirmed;
+        this.status = ApplicationStatus.PENDING;
+        this.reviewerId = null;
+        this.reviewerNote = null;
+        this.reviewedAt = null;
+    }
 }

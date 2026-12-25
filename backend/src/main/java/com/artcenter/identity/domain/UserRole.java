@@ -61,4 +61,8 @@ public class UserRole {
     public String getAuthorizationState() {
         return authorizationState;
     }
+
+    public void activate() {
+        this.authorizationState = "ACTIVE";
+    }
 }

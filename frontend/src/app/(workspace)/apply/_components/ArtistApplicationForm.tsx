@@ -18,8 +18,11 @@ import {
 
 interface ArtistApplicationFormProps {
   invitationToken?: string;
+  mode?: "apply" | "resubmit";
+  initialApplication?: ArtistApplicationResponse;
   onSuccess: (created: ArtistApplicationResponse) => void;
   onNotice: (message: string | null) => void;
+  onCancel?: () => void;
 }
 
 const VALID_FIELD_NAMES = new Set<keyof ApplicationFormValues>([
@@ -34,8 +37,11 @@ const VALID_FIELD_NAMES = new Set<keyof ApplicationFormValues>([
 
 export function ArtistApplicationForm({
   invitationToken,
+  mode = "apply",
+  initialApplication,
   onSuccess,
   onNotice,
+  onCancel,
 }: ArtistApplicationFormProps) {
   const [portfolioInput, setPortfolioInput] = useState("");
   const [portfolioInputError, setPortfolioInputError] = useState<string | null>(null);
@@ -61,6 +67,19 @@ export function ArtistApplicationForm({
   const portfolioUrls = useWatch({ control, name: "portfolioUrls" }) ?? [];
 
   useEffect(() => {
+    if (mode === "resubmit" && initialApplication) {
+      reset({
+        ...DEFAULT_APPLICATION_VALUES,
+        displayName: initialApplication.displayName,
+        location: initialApplication.location ?? DEFAULT_APPLICATION_VALUES.location,
+        primaryMedium: initialApplication.primaryMedium,
+        websiteUrl: initialApplication.websiteUrl ?? "",
+        statement: initialApplication.statement,
+        portfolioUrls: initialApplication.portfolioUrls,
+        declarationsConfirmed: false,
+      });
+      return;
+    }
     const draft = readArtistDraft();
     if (!draft) return;
     reset({
@@ -73,18 +92,27 @@ export function ArtistApplicationForm({
       portfolioUrls: Array.isArray(draft.portfolioUrls) ? draft.portfolioUrls : [],
       declarationsConfirmed: false,
     });
-  }, [reset]);
+  }, [initialApplication, mode, reset]);
 
   const submitMutation = useMutation({
     mutationFn: (payload: ArtistApplicationRequest) =>
-      apiFetch<ArtistApplicationResponse>("/api/v1/onboarding/artist/apply", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+      apiFetch<ArtistApplicationResponse>(
+        mode === "resubmit"
+          ? "/api/v1/onboarding/artist/application/resubmit"
+          : "/api/v1/onboarding/artist/apply",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+      ),
     onSuccess: (created) => {
       clearArtistDraft();
       setSubmitError(null);
-      onNotice("Application submitted. We will notify you once review is complete.");
+      onNotice(
+        mode === "resubmit"
+          ? "Application resubmitted and returned to pending review. Previous history and private drafts were preserved."
+          : "Application submitted. We will notify you once review is complete.",
+      );
       onSuccess(created);
     },
     onError: (err) => {
@@ -326,11 +354,23 @@ export function ArtistApplicationForm({
 
       <div className="flex flex-wrap gap-3 items-center">
         <button type="submit" className="btn btn-ink" disabled={submitMutation.isPending}>
-          {submitMutation.isPending ? "Submitting..." : "Submit application"}
+          {submitMutation.isPending
+            ? mode === "resubmit"
+              ? "Resubmitting..."
+              : "Submitting..."
+            : mode === "resubmit"
+              ? "Resubmit application"
+              : "Submit application"}
         </button>
-        <button type="button" className="btn btn-line" onClick={handleSaveDraft}>
-          Save local draft
-        </button>
+        {mode === "resubmit" && onCancel ? (
+          <button type="button" className="btn btn-line" onClick={onCancel}>
+            Cancel
+          </button>
+        ) : (
+          <button type="button" className="btn btn-line" onClick={handleSaveDraft}>
+            Save local draft
+          </button>
+        )}
         <span className="text-sm opacity-60">Average review time: 5 days</span>
       </div>
     </form>

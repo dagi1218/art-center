@@ -46,6 +46,30 @@ export interface ArtistApplicationResponse {
   reviewedAt?: string | null;
 }
 
+export interface ArtistApplicationHistoryEntry {
+  id: string;
+  applicationId: string;
+  actorId?: string | null;
+  action: "SUBMITTED" | "UPDATED" | "APPROVED" | "REJECTED" | "RESUBMITTED";
+  previousStatus?: string | null;
+  newStatus: string;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface AdminDecisionRequest {
+  decision: "APPROVE" | "REJECT";
+  reason?: string;
+}
+
+export interface AdminApplicationPageResponse {
+  items: ArtistApplicationResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
 export type InvitationStatus = "ISSUED" | "ACCEPTED" | "EXPIRED" | "REVOKED";
 
 export interface ArtistInvitationRequest {

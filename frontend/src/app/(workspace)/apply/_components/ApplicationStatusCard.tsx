@@ -1,13 +1,29 @@
+"use client";
+
 import Link from "next/link";
-import type { ArtistApplicationResponse } from "@/types/api";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api/client";
+import type { ArtistApplicationHistoryEntry, ArtistApplicationResponse } from "@/types/api";
+import { GlassCard, StatusBanner } from "@/components/ui";
+import { ApplicationHistoryTimeline } from "./ApplicationHistoryTimeline";
 
 export function ApplicationStatusCard({
   application,
+  onResubmit,
 }: {
   application: ArtistApplicationResponse;
+  onResubmit?: () => void;
 }) {
+  const { data: history = [], isLoading: historyLoading } = useQuery({
+    queryKey: ["onboarding", "artist", "history", application.id, application.status],
+    queryFn: () =>
+      apiFetch<ArtistApplicationHistoryEntry[]>(
+        "/api/v1/onboarding/artist/application/history",
+      ),
+  });
+
   return (
-    <section className="glass rounded-3xl p-6 md:p-8 space-y-6">
+    <GlassCard reveal className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b rule pb-5">
         <div>
           <p className="label text-accent">Application Status</p>
@@ -67,20 +83,33 @@ export function ApplicationStatusCard({
       </div>
 
       {application.reviewerNote && (
-        <div className="rounded-2xl border rule p-4 text-sm">
-          <p className="label text-accent">Reviewer feedback</p>
-          <p className="mt-1 opacity-85">{application.reviewerNote}</p>
-        </div>
+        <StatusBanner tone={application.status === "REJECTED" ? "error" : "info"}>
+          <p className="label opacity-80 mb-1">Reviewer feedback</p>
+          <p>{application.reviewerNote}</p>
+        </StatusBanner>
       )}
 
+      <div className="pt-2 border-t rule space-y-3">
+        <p className="label opacity-60">Application history</p>
+        <ApplicationHistoryTimeline entries={history} isLoading={historyLoading} />
+      </div>
+
       <div className="flex flex-wrap gap-3 pt-2">
-        <Link href="/dashboard" className="btn btn-ink">
+        {application.status === "REJECTED" && onResubmit && (
+          <button type="button" onClick={onResubmit} className="btn btn-ink">
+            Revise &amp; resubmit
+          </button>
+        )}
+        <Link
+          href="/dashboard"
+          className={application.status === "REJECTED" ? "btn btn-line" : "btn btn-ink"}
+        >
           {application.status === "PENDING" ? "Open pending workspace" : "Go to dashboard"}
         </Link>
         <Link href="/explore" className="btn btn-line">
           Explore artworks
         </Link>
       </div>
-    </section>
+    </GlassCard>
   );
 }

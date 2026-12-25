@@ -1,7 +1,9 @@
 package com.artcenter.communication.application;
 
 import com.artcenter.communication.domain.NotificationCategory;
+import com.artcenter.identity.application.ArtistApplicationDecisionEvent;
 import com.artcenter.identity.application.ArtistApplicationSubmittedEvent;
+import com.artcenter.identity.domain.ApplicationStatus;
 import com.artcenter.identity.application.ArtistInvitationAcceptedEvent;
 import com.artcenter.identity.application.ArtistInvitationIssuedEvent;
 import com.artcenter.identity.application.UserLookupPort;
@@ -85,6 +87,28 @@ public class PlatformNotificationEventListener {
                 "Your artist authorization application is now pending review.",
                 "ARTIST_APPLICATION_SUBMITTED",
                 event.applicationId().toString()
+        ));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onArtistApplicationDecision(ArtistApplicationDecisionEvent event) {
+        if (event == null || event.applicationId() == null || event.applicantId() == null || event.decision() == null) {
+            return;
+        }
+        boolean approved = event.decision() == ApplicationStatus.APPROVED;
+        String title = approved ? "Artist application approved" : "Artist application rejected";
+        String body = approved
+                ? "Congratulations! Your artist authorization has been approved."
+                : "Your artist application was rejected: "
+                        + (event.note() == null ? "See reviewer feedback in your dashboard." : event.note());
+        String eventId = event.applicationId() + ":" + (event.reviewedAt() == null ? event.decision().name() : event.reviewedAt().toEpochMilli());
+        safelyGenerate(new GenerateNotificationCommand(
+                event.applicantId(),
+                NotificationCategory.SECURITY,
+                title,
+                body,
+                "ARTIST_APPLICATION_" + event.decision().name(),
+                eventId
         ));
     }
 
