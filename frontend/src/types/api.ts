@@ -267,6 +267,54 @@ export interface SmsVerifyRequest {
   code: string;
 }
 
+export interface CommissionRateItem {
+  category: string;
+  startingPriceEtb: number;
+  unit?: string | null;
+  turnaroundEstimate?: string | null;
+  notes?: string | null;
+}
+
+export type ProfileVisibility = "PUBLIC" | "PRIVATE";
+
+export interface ArtistPublicProfile {
+  artistId: string;
+  displayName: string;
+  headline?: string | null;
+  primaryMedium?: string | null;
+  bio?: string | null;
+  location?: string | null;
+  websiteUrl?: string | null;
+  socialLinks: string[];
+  portfolioUrls: string[];
+  verifiedArtist: boolean;
+  openForCommissions: boolean;
+  startingCommissionEtb?: number | null;
+  commissionRatesNote?: string | null;
+  commissionRates: CommissionRateItem[];
+  commissionRatesDisclaimer?: string | null;
+  visibility?: ProfileVisibility;
+  averageRating?: number | null;
+  updatedAt?: string | null;
+}
+
+export interface UpdateArtistProfileRequest {
+  displayName?: string;
+  headline?: string;
+  bio?: string;
+  location?: string;
+  primaryMedium?: string;
+  websiteUrl?: string;
+  socialLinks?: string[];
+  portfolioUrls?: string[];
+  openForCommissions?: boolean;
+  startingCommissionEtb?: number;
+  clearStartingCommission?: boolean;
+  commissionRatesNote?: string;
+  commissionRates?: CommissionRateItem[];
+  visibility?: ProfileVisibility;
+}
+
 export interface ForgotPasswordRequest {
   email: string;
 }
