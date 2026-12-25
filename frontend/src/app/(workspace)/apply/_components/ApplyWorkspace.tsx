@@ -4,12 +4,16 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
-import type { ArtistApplicationResponse } from "@/types/api";
+import type { ArtistApplicationResponse, CuratorApplicationResponse } from "@/types/api";
 import { ApplyLifecycleSidebar } from "./ApplyLifecycleSidebar";
 import { ApplicationStatusCard } from "./ApplicationStatusCard";
 import { ArtistApplicationForm } from "./ArtistApplicationForm";
 import { ApplySkeleton } from "./ApplySkeleton";
+import { CuratorApplicationForm } from "./CuratorApplicationForm";
+import { CuratorStatusCard } from "./CuratorStatusCard";
 import { InvitationBanner } from "./InvitationBanner";
+
+type OnboardingTrack = "artist" | "curator";
 
 export function ApplyWorkspace({
   initialInvitationToken,
@@ -17,6 +21,7 @@ export function ApplyWorkspace({
   initialInvitationToken?: string;
 }) {
   const queryClient = useQueryClient();
+  const [track, setTrack] = useState<OnboardingTrack>("artist");
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [isResubmitting, setIsResubmitting] = useState(false);
 
@@ -31,8 +36,23 @@ export function ApplyWorkspace({
     retry: false,
   });
 
+  const {
+    data: existingCuratorApp,
+    isLoading: curatorLoading,
+    error: curatorError,
+  } = useQuery({
+    queryKey: ["onboarding", "curator", "application"],
+    queryFn: () =>
+      apiFetch<CuratorApplicationResponse>("/api/v1/onboarding/curator/application"),
+    retry: false,
+    enabled: track === "curator",
+  });
+
   const errorStatus = fetchError instanceof ApiClientError ? fetchError.status : null;
-  const isUnauthenticated = errorStatus === 401;
+  const curatorErrorStatus =
+    curatorError instanceof ApiClientError ? curatorError.status : null;
+  const isUnauthenticated =
+    errorStatus === 401 || (track === "curator" && curatorErrorStatus === 401);
   const isUnexpectedFetchError =
     Boolean(fetchError) && errorStatus !== 401 && errorStatus !== 404;
 
@@ -45,6 +65,33 @@ export function ApplyWorkspace({
         />
 
         <div className="lg:col-span-7">
+          <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Onboarding role track">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={track === "artist"}
+              onClick={() => {
+                setBannerMessage(null);
+                setTrack("artist");
+              }}
+              className={`chip ${track === "artist" ? "is-on" : ""}`}
+            >
+              Artist Authorization (ART-2)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={track === "curator"}
+              onClick={() => {
+                setBannerMessage(null);
+                setTrack("curator");
+              }}
+              className={`chip ${track === "curator" ? "is-on" : ""}`}
+            >
+              Curator Authorization (ART-65)
+            </button>
+          </div>
+
           {bannerMessage && (
             <div className="mb-6 glass rounded-2xl p-4 border border-accent/40 text-sm">
               {bannerMessage}
@@ -77,7 +124,20 @@ export function ApplyWorkspace({
             </div>
           )}
 
-          {isLoading ? (
+          {track === "curator" ? (
+            curatorLoading ? (
+              <ApplySkeleton embedded />
+            ) : existingCuratorApp ? (
+              <CuratorStatusCard application={existingCuratorApp} />
+            ) : (
+              <CuratorApplicationForm
+                onNotice={setBannerMessage}
+                onSuccess={(created) => {
+                  queryClient.setQueryData(["onboarding", "curator", "application"], created);
+                }}
+              />
+            )
+          ) : isLoading ? (
             <ApplySkeleton embedded />
           ) : isUnexpectedFetchError ? (
             <section

@@ -3,6 +3,7 @@ package com.artcenter.communication.application;
 import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.identity.application.ArtistApplicationDecisionEvent;
 import com.artcenter.identity.application.ArtistApplicationSubmittedEvent;
+import com.artcenter.identity.application.CuratorApplicationSubmittedEvent;
 import com.artcenter.identity.domain.ApplicationStatus;
 import com.artcenter.identity.application.ArtistInvitationAcceptedEvent;
 import com.artcenter.identity.application.ArtistInvitationIssuedEvent;
@@ -109,6 +110,21 @@ public class PlatformNotificationEventListener {
                 body,
                 "ARTIST_APPLICATION_" + event.decision().name(),
                 eventId
+        ));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onCuratorApplicationSubmitted(CuratorApplicationSubmittedEvent event) {
+        if (event == null || event.applicationId() == null || event.applicantId() == null) {
+            return;
+        }
+        safelyGenerate(new GenerateNotificationCommand(
+                event.applicantId(),
+                NotificationCategory.SECURITY,
+                "Curator application submitted",
+                "Your curator authorization application is now queued for administrative review.",
+                "CURATOR_APPLICATION_SUBMITTED",
+                event.applicationId().toString()
         ));
     }
 

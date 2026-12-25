@@ -89,6 +89,38 @@ export interface ArtistInvitationResponse {
   createdAt: string;
 }
 
+export interface CuratorApplicationRequest {
+  curatorialBio: string;
+  affiliatedInstitution?: string;
+  portfolioUrls?: string[];
+  invitationToken?: string;
+}
+
+export interface CuratorApplicationResponse {
+  id: string;
+  applicantId: string;
+  status: ApplicationStatus;
+  curatorialBio: string;
+  affiliatedInstitution?: string | null;
+  portfolioUrls: string[];
+  invitationToken?: string | null;
+  reviewerNote?: string | null;
+  submittedAt: string;
+  reviewedAt?: string | null;
+}
+
+export interface CuratorInvitationResponse {
+  id: string;
+  token: string;
+  inviteeEmail: string;
+  invitedById: string;
+  note?: string | null;
+  status: InvitationStatus;
+  expiresAt: string;
+  acceptedAt?: string | null;
+  createdAt: string;
+}
+
 export type LifecycleState = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type Visibility = "PUBLIC" | "UNLISTED" | "PRIVATE";
 
