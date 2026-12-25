@@ -2,6 +2,7 @@
 package com.artcenter.auction.api;
 
 import com.artcenter.auction.application.BidService;
+import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.common.exception.GlobalExceptionHandler;
 import com.artcenter.common.idempotency.application.IdempotencyResult;
 
@@ -145,7 +146,8 @@ class BidControllerTest {
                         new PublicBidResponse(
                                 bidId,
                                 new BigDecimal("1000.00"),
-                                Instant.parse("2026-12-25T10:00:00Z")
+                                Instant.parse("2026-12-25T10:00:00Z"),
+                                BidStatus.ACTIVE
                         )
                 ));
 
@@ -154,7 +156,8 @@ class BidControllerTest {
                 .andExpect(jsonPath("$[0].id").value(bidId.toString()))
                 .andExpect(jsonPath("$[0].amount").value(1000.00))
                 .andExpect(jsonPath("$[0].createdAt").exists())
-                .andExpect(jsonPath("$[0].bidderId").doesNotExist());
+                .andExpect(jsonPath("$[0].bidderId").doesNotExist())
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"));
 
         verify(bidService).getPublicBidHistory(auctionId);
     }
@@ -174,4 +177,18 @@ class BidControllerTest {
 
         verifyNoInteractions(bidService);
     }
+
+    @Test
+    void withdrawBidShouldReturnNoContent() throws Exception {
+        UUID bidId = UUID.randomUUID();
+
+        mockMvc.perform(delete(
+                        "/api/v1/auctions/{auctionId}/bids/{bidId}",
+                        auctionId,
+                        bidId
+                ))
+                .andExpect(status().isNoContent());
+
+        verify(bidService).withdrawBid(auctionId, bidId);
+        }
 }

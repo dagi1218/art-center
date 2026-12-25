@@ -43,4 +43,14 @@ public class BidController {
                 bidService.getPublicBidHistory(auctionId)
         );
     }
+
+    @DeleteMapping("/{bidId}")
+    public ResponseEntity<Void> withdrawBid(
+            @PathVariable UUID auctionId,
+            @PathVariable UUID bidId) {
+
+        bidService.withdrawBid(auctionId, bidId);
+
+        return ResponseEntity.noContent().build();
+    }
 }

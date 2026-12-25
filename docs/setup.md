@@ -103,6 +103,7 @@ $env:SPRING_PROFILES_ACTIVE = "test"
 - **SMS OTP via AfroMessage (`ART-15`):** Set `SMS_PROVIDER=afromessage` and supply `AFROMESSAGE_API_KEY` and `AFROMESSAGE_SENDER_ID` (keep `console` locally so OTP codes print in backend logs).
 - **Google Sign-In (`ART-23`):** Supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 - **Session expiry (`ART-18`):** `JWT_ACCESS_EXPIRATION_MINUTES` (default 15) and `JWT_REFRESH_EXPIRATION_DAYS` (default 7) control access and refresh cookie lifetimes. Renew with `POST /api/v1/auth/refresh`; end the session with `POST /api/v1/auth/logout`.
+- **Password recovery (`ART-19`):** `PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES` (default 30) and `PASSWORD_RESET_MAX_PER_HOUR` (default 5) control reset-token lifetime and request rate. `POST /api/v1/auth/password/forgot` always returns `202` for a valid email. The reset link uses `{FRONTEND_APP_URL}/reset-password?token=...`; the API consumes the token in the JSON body of `POST /api/v1/auth/password/reset`.
 ---
 
 ## 6. Database Operations

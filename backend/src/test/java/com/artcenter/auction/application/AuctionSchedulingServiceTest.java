@@ -22,6 +22,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -205,6 +207,9 @@ class AuctionSchedulingServiceTest {
                 eq(AuctionStatus.ACTIVE),
                 any(Instant.class)
         )).thenReturn(List.of(auction));
+
+        when(auctionRepository.findByIdForUpdate(auction.getId()))
+                .thenReturn(Optional.of(auction));
 
         schedulingService.processAuctionSchedules();
 

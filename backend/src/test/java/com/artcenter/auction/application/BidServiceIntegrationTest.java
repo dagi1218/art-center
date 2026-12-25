@@ -4,8 +4,10 @@ package com.artcenter.auction.application;
 import com.artcenter.auction.api.BidResponse;
 import com.artcenter.auction.api.PlaceBidRequest;
 import com.artcenter.auction.api.PublicBidResponse;
+import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.idempotency.application.IdempotencyResult;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
@@ -13,6 +15,8 @@ import com.artcenter.identity.application.CurrentUserPort;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -291,11 +295,146 @@ class BidServiceIntegrationTest {
                 .isEqualByComparingTo("1000");
 
         assertThat(publicBid.createdAt()).isNotNull();
-
         assertThat(PublicBidResponse.class.getRecordComponents())
                 .extracting(component -> component.getName())
                 .doesNotContain("bidderId");
+        assertThat(publicBid.status()).isEqualTo(BidStatus.ACTIVE);
     }
+
+    @Test
+    void shouldWithdrawOwnBidAndKeepItInPublicHistory() {
+        IdempotencyResult<BidResponse> result = bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1000")),
+                UUID.randomUUID()
+        );
+
+        bidService.withdrawBid(auctionId, result.body().id());
+
+        String status = jdbcTemplate.queryForObject("""
+                SELECT status
+                FROM auction_bids
+                WHERE id = ?
+                """,
+                String.class, result.body().id());
+
+        assertThat(status).isEqualTo("WITHDRAWN");
+
+        List<PublicBidResponse> history =
+                bidService.getPublicBidHistory(auctionId);
+
+        assertThat(history).hasSize(1);
+        assertThat(history.get(0).id()).isEqualTo(result.body().id());
+        assertThat(history.get(0).status()).isEqualTo(BidStatus.WITHDRAWN);
+    }
+
+    @Test
+    void shouldRejectWithdrawalWhenBidBelongsToAnotherBuyer() {
+        IdempotencyResult<BidResponse> result = bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1000")),
+                UUID.randomUUID()
+        );
+
+        when(currentUserPort.requireCurrentUser()).thenReturn(buyerTwo);
+
+        assertThatThrownBy(() ->
+                bidService.withdrawBid(auctionId, result.body().id())
+        ).isInstanceOf(DomainException.class);
+
+        String status = jdbcTemplate.queryForObject("""
+                SELECT status
+                FROM auction_bids
+                WHERE id = ?
+                """,
+                String.class, result.body().id());
+
+        assertThat(status).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldRejectWithdrawalAfterAuctionEndTime() {
+        IdempotencyResult<BidResponse> result = bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1000")),
+                UUID.randomUUID()
+        );
+
+        jdbcTemplate.update("""
+                UPDATE auctions
+                SET ends_at = NOW() - INTERVAL '1 minute'
+                WHERE id = ?
+                """,
+                auctionId);
+
+        assertThatThrownBy(() ->
+                bidService.withdrawBid(auctionId, result.body().id())
+        ).isInstanceOf(DomainException.class);
+
+        String status = jdbcTemplate.queryForObject("""
+                SELECT status
+                FROM auction_bids
+                WHERE id = ?
+                """,
+                String.class, result.body().id());
+
+        assertThat(status).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldRejectWithdrawalWhenBidIsAlreadyWithdrawn() {
+        IdempotencyResult<BidResponse> result = bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1000")),
+                UUID.randomUUID()
+        );
+
+        UUID bidId = result.body().id();
+
+        bidService.withdrawBid(auctionId, bidId);
+
+        assertThatThrownBy(() ->
+                bidService.withdrawBid(auctionId, bidId)
+        ).isInstanceOf(DomainException.class);
+    }
+
+
+    @Test
+    void withdrawnHighestBidShouldNotAffectNextMinimumBid() {
+        // Buyer one places the first bid: 1000.
+        bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1000")),
+                UUID.randomUUID()
+        );
+
+        // Buyer two places the higher bid: 1200.
+        when(currentUserPort.requireCurrentUser()).thenReturn(buyerTwo);
+
+        IdempotencyResult<BidResponse> highestBid = bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1200")),
+                UUID.randomUUID()
+        );
+
+        // Buyer two withdraws their bid.
+        bidService.withdrawBid(auctionId, highestBid.body().id());
+
+        // Buyer one should now be able to bid 1100.
+        when(currentUserPort.requireCurrentUser()).thenReturn(buyerOne);
+
+        IdempotencyResult<BidResponse> nextBid = bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1100")),
+                UUID.randomUUID()
+        );
+
+        assertThat(nextBid.body().amount())
+                .isEqualByComparingTo("1100");
+
+        assertThat(bidService.getPublicBidHistory(auctionId))
+                .hasSize(3);
+        }
 
     
     @Test

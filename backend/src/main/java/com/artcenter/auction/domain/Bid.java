@@ -6,6 +6,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+
+import com.artcenter.common.exception.DomainException;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -30,6 +35,10 @@ public class Bid {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private BidStatus status;
+
     protected Bid() {
     }
 
@@ -43,6 +52,7 @@ public class Bid {
         this.auctionId = auctionId;
         this.bidderId = bidderId;
         this.amount = amount;
+        this.status = BidStatus.ACTIVE;
     }
 
     public static Bid create(
@@ -65,6 +75,18 @@ public class Bid {
         }
     }
 
+    public void withdraw() {
+        if (this.status != BidStatus.ACTIVE) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "BID_ALREADY_WITHDRAWN",
+                    "This bid has already been withdrawn."
+            );
+        }
+
+        this.status = BidStatus.WITHDRAWN;
+    }
+
     public UUID getId() {
         return id;
     }
@@ -79,6 +101,10 @@ public class Bid {
 
     public BigDecimal getAmount() {
         return amount;
+    }
+
+    public BidStatus getStatus() {
+        return status;
     }
 
     public Instant getCreatedAt() {

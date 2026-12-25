@@ -74,8 +74,11 @@ public class AuctionSchedulingService {
                             now
                     );
 
-            for (Auction auction : endedAuctions) {
-                auction.close();
+            for (Auction candidate : endedAuctions) {
+                auctionRepository.findByIdForUpdate(candidate.getId())
+                        .filter(auction -> auction.getStatus() == AuctionStatus.ACTIVE)
+                        .filter(auction -> !auction.getEndsAt().isAfter(now))
+                        .ifPresent(Auction::close);
             }
 
             long durationMs =

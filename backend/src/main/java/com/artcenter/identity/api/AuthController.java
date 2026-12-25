@@ -7,6 +7,7 @@ import com.artcenter.identity.application.CurrentAccountService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
+import com.artcenter.identity.application.PasswordRecoveryService;
 import com.artcenter.identity.application.PhoneVerificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,7 +24,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 
 /**
- * Identity endpoints for registration, verification, authentication, and the current account (ART-13..18, ART-17, ART-20).
+ * Identity endpoints for registration, verification, authentication, recovery, and the current account.
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -37,6 +38,7 @@ public class AuthController {
     private final EmailVerificationService emailVerificationService;
     private final PhoneVerificationService phoneVerificationService;
     private final CurrentAccountService currentAccountService;
+    private final PasswordRecoveryService passwordRecoveryService;
 
     public AuthController(
             AuthenticationService authenticationService,
@@ -45,7 +47,8 @@ public class AuthController {
             RegistrationService registrationService,
             EmailVerificationService emailVerificationService,
             PhoneVerificationService phoneVerificationService,
-            CurrentAccountService currentAccountService
+            CurrentAccountService currentAccountService,
+            PasswordRecoveryService passwordRecoveryService
     ) {
         this.authenticationService = authenticationService;
         this.authCookieService = authCookieService;
@@ -54,6 +57,20 @@ public class AuthController {
         this.emailVerificationService = emailVerificationService;
         this.phoneVerificationService = phoneVerificationService;
         this.currentAccountService = currentAccountService;
+        this.passwordRecoveryService = passwordRecoveryService;
+    }
+
+    @PostMapping("/password/forgot")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Request a password recovery email without revealing whether the account exists (ART-19)")
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordRecoveryService.requestReset(request.email());
+    }
+
+    @PostMapping("/password/reset")
+    @Operation(summary = "Reset the password with a single-use recovery token and revoke existing sessions (ART-19)")
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordRecoveryService.resetPassword(request.token(), request.newPassword());
     }
 
     @GetMapping("/me")

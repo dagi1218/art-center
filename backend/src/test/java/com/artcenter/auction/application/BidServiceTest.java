@@ -5,6 +5,7 @@ import com.artcenter.auction.api.BidResponse;
 import com.artcenter.auction.api.PlaceBidRequest;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.Bid;
+import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
@@ -80,6 +81,24 @@ class BidServiceTest {
 
         when(currentUserPort.requireCurrentUser())
                 .thenReturn(buyer);
+    }
+
+    @Test
+    void shouldAcceptFirstBidAtStartingPrice() {
+        Auction auction = createActiveAuction();
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+
+        when(bidRepository
+                .findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
+                        auctionId,
+                        BidStatus.ACTIVE
+                ))
+                .thenReturn(Optional.empty());
+
+        when(bidRepository.save(any(Bid.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         // Execute the supplied business operation so these tests
         // exercise the actual BidService logic.
@@ -100,21 +119,6 @@ class BidServiceTest {
                     false
             );
         });
-    }
-
-    @Test
-    void shouldAcceptFirstBidAtStartingPrice() {
-        Auction auction = createActiveAuction();
-
-        when(auctionRepository.findByIdForUpdate(auctionId))
-                .thenReturn(Optional.of(auction));
-
-        when(bidRepository
-                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId))
-                .thenReturn(Optional.empty());
-
-        when(bidRepository.save(any(Bid.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
 
         PlaceBidRequest request =
                 new PlaceBidRequest(new BigDecimal("100.00"));
@@ -141,8 +145,31 @@ class BidServiceTest {
                 .thenReturn(Optional.of(auction));
 
         when(bidRepository
-                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId))
+                .findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
+                        auctionId,
+                        BidStatus.ACTIVE
+                ))
                 .thenReturn(Optional.empty());
+
+        // Execute the supplied business operation so these tests
+        // exercise the actual BidService logic.
+        when(idempotencyService.execute(
+                any(UUID.class),
+                anyString(),
+                any(UUID.class),
+                any(),
+                anyInt(),
+                eq(BidResponse.class),
+                any()
+        )).thenAnswer(invocation -> {
+            Supplier<BidResponse> action = invocation.getArgument(6);
+
+            return new IdempotencyResult<>(
+                    201,
+                    action.get(),
+                    false
+            );
+        });
 
         PlaceBidRequest request =
                 new PlaceBidRequest(new BigDecimal("90.00"));
@@ -170,11 +197,34 @@ class BidServiceTest {
                 .thenReturn(Optional.of(auction));
 
         when(bidRepository
-                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId))
+                .findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
+                        auctionId,
+                        BidStatus.ACTIVE
+                ))
                 .thenReturn(Optional.of(previousBid));
 
         when(bidRepository.save(any(Bid.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Execute the supplied business operation so these tests
+        // exercise the actual BidService logic.
+        when(idempotencyService.execute(
+                any(UUID.class),
+                anyString(),
+                any(UUID.class),
+                any(),
+                anyInt(),
+                eq(BidResponse.class),
+                any()
+        )).thenAnswer(invocation -> {
+            Supplier<BidResponse> action = invocation.getArgument(6);
+
+            return new IdempotencyResult<>(
+                    201,
+                    action.get(),
+                    false
+            );
+        });
 
         PlaceBidRequest request =
                 new PlaceBidRequest(new BigDecimal("110.00"));
@@ -205,8 +255,30 @@ class BidServiceTest {
                 .thenReturn(Optional.of(auction));
 
         when(bidRepository
-                .findFirstByAuctionIdOrderByAmountDescCreatedAtAsc(auctionId))
+                .findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
+                        auctionId,
+                        BidStatus.ACTIVE
+                ))
                 .thenReturn(Optional.of(previousBid));
+        // Execute the supplied business operation so these tests
+        // exercise the actual BidService logic.
+        when(idempotencyService.execute(
+                any(UUID.class),
+                anyString(),
+                any(UUID.class),
+                any(),
+                anyInt(),
+                eq(BidResponse.class),
+                any()
+        )).thenAnswer(invocation -> {
+            Supplier<BidResponse> action = invocation.getArgument(6);
+
+            return new IdempotencyResult<>(
+                    201,
+                    action.get(),
+                    false
+            );
+        });
 
         PlaceBidRequest request =
                 new PlaceBidRequest(new BigDecimal("105.00"));
@@ -228,6 +300,26 @@ class BidServiceTest {
         when(auctionRepository.findByIdForUpdate(auctionId))
                 .thenReturn(Optional.of(auction));
 
+        // Execute the supplied business operation so these tests
+        // exercise the actual BidService logic.
+        when(idempotencyService.execute(
+                any(UUID.class),
+                anyString(),
+                any(UUID.class),
+                any(),
+                anyInt(),
+                eq(BidResponse.class),
+                any()
+        )).thenAnswer(invocation -> {
+            Supplier<BidResponse> action = invocation.getArgument(6);
+
+            return new IdempotencyResult<>(
+                    201,
+                    action.get(),
+                    false
+            );
+        });
+
         PlaceBidRequest request =
                 new PlaceBidRequest(new BigDecimal("100.00"));
 
@@ -244,6 +336,26 @@ class BidServiceTest {
     void shouldRejectBidWhenAuctionDoesNotExist() {
         when(auctionRepository.findByIdForUpdate(auctionId))
                 .thenReturn(Optional.empty());
+
+        // Execute the supplied business operation so these tests
+        // exercise the actual BidService logic.
+        when(idempotencyService.execute(
+                any(UUID.class),
+                anyString(),
+                any(UUID.class),
+                any(),
+                anyInt(),
+                eq(BidResponse.class),
+                any()
+        )).thenAnswer(invocation -> {
+            Supplier<BidResponse> action = invocation.getArgument(6);
+
+            return new IdempotencyResult<>(
+                    201,
+                    action.get(),
+                    false
+            );
+        });
 
         PlaceBidRequest request =
                 new PlaceBidRequest(new BigDecimal("100.00"));
@@ -272,6 +384,26 @@ class BidServiceTest {
         when(currentUserPort.requireCurrentUser())
                 .thenReturn(inactiveBuyer);
 
+        // Execute the supplied business operation so these tests
+        // exercise the actual BidService logic.
+        when(idempotencyService.execute(
+                any(UUID.class),
+                anyString(),
+                any(UUID.class),
+                any(),
+                anyInt(),
+                eq(BidResponse.class),
+                any()
+        )).thenAnswer(invocation -> {
+            Supplier<BidResponse> action = invocation.getArgument(6);
+
+            return new IdempotencyResult<>(
+                    201,
+                    action.get(),
+                    false
+            );
+        });
+
         PlaceBidRequest request =
                 new PlaceBidRequest(new BigDecimal("100.00"));
 
@@ -285,6 +417,78 @@ class BidServiceTest {
                 .findByIdForUpdate(any(UUID.class));
 
         verify(bidRepository, never()).save(any(Bid.class));
+    }
+
+    @Test
+    void shouldWithdrawBidWhenBidBelongsToCurrentBuyer() {
+        Auction auction = createActiveAuction();
+        UUID bidId = UUID.randomUUID();
+
+        Bid bid = mock(Bid.class);
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+        when(bidRepository.findById(bidId))
+                .thenReturn(Optional.of(bid));
+        when(bid.getAuctionId()).thenReturn(auctionId);
+        when(bid.getBidderId()).thenReturn(buyer.id());
+
+        bidService.withdrawBid(auctionId, bidId);
+
+        verify(bid).withdraw();
+    }
+
+    @Test
+    void shouldRejectWithdrawalWhenBidBelongsToAnotherBuyer() {
+        Auction auction = createActiveAuction();
+        UUID bidId = UUID.randomUUID();
+
+        Bid bid = mock(Bid.class);
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+        when(bidRepository.findById(bidId))
+                .thenReturn(Optional.of(bid));
+        when(bid.getAuctionId()).thenReturn(auctionId);
+        when(bid.getBidderId()).thenReturn(UUID.randomUUID());
+
+        assertThatThrownBy(() ->
+                bidService.withdrawBid(auctionId, bidId)
+        ).isInstanceOf(DomainException.class);
+
+        verify(bid, never()).withdraw();
+    }
+
+    @Test
+    void shouldRejectWithdrawalWhenAuctionIsClosed() {
+        Auction auction = createActiveAuction();
+        auction.close();
+
+        UUID bidId = UUID.randomUUID();
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+
+        assertThatThrownBy(() ->
+                bidService.withdrawBid(auctionId, bidId)
+        ).isInstanceOf(DomainException.class);
+
+        verify(bidRepository, never()).findById(any(UUID.class));
+    }
+
+    @Test
+    void shouldRejectWithdrawalWhenBidDoesNotExist() {
+        Auction auction = createActiveAuction();
+        UUID bidId = UUID.randomUUID();
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+        when(bidRepository.findById(bidId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() ->
+                bidService.withdrawBid(auctionId, bidId)
+        ).isInstanceOf(DomainException.class);
     }
 
     private Auction createActiveAuction() {
