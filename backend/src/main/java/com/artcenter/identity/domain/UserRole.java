@@ -62,6 +62,10 @@ public class UserRole {
         return authorizationState;
     }
 
+    public void activate() {
+        this.authorizationState = "ACTIVE";
+    }
+
     public boolean isActive() {
         return "ACTIVE".equals(authorizationState);
     }
