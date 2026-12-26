@@ -6,6 +6,7 @@ import com.artcenter.communication.domain.ConversationParticipant;
 import com.artcenter.communication.domain.UserBlockedException;
 import com.artcenter.communication.infrastructure.ConversationParticipantRepository;
 import com.artcenter.communication.infrastructure.ConversationRepository;
+import com.artcenter.communication.infrastructure.MessageRepository;
 import com.artcenter.identity.application.UserLookupPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +35,9 @@ class ConversationServiceTest {
 
     @Mock
     private UserBlockService userBlockService;
+
+    @Mock
+    private MessageRepository messageRepository;
 
     @InjectMocks
     private ConversationService conversationService;

@@ -1,10 +1,13 @@
+
 package com.artcenter.communication.application;
 
 import com.artcenter.communication.api.ConversationSummary;
 import com.artcenter.communication.domain.Conversation;
 import com.artcenter.communication.domain.ConversationParticipant;
+import com.artcenter.communication.domain.Message;
 import com.artcenter.communication.infrastructure.ConversationParticipantRepository;
 import com.artcenter.communication.infrastructure.ConversationRepository;
+import com.artcenter.communication.infrastructure.MessageRepository;
 import com.artcenter.identity.application.UserLookupPort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,17 +23,20 @@ public class ConversationService {
     private final ConversationParticipantRepository participantRepository;
     private final UserLookupPort userLookupPort;
     private final UserBlockService userBlockService;
+    private final MessageRepository messageRepository;
 
     public ConversationService(
             ConversationRepository conversationRepository,
             ConversationParticipantRepository participantRepository,
             UserLookupPort userLookupPort,
-            UserBlockService userBlockService
+            UserBlockService userBlockService,
+            MessageRepository messageRepository
     ) {
         this.conversationRepository = conversationRepository;
         this.participantRepository = participantRepository;
         this.userLookupPort = userLookupPort;
         this.userBlockService = userBlockService;
+        this.messageRepository = messageRepository;
     }
 
     @Transactional
@@ -59,6 +65,27 @@ public class ConversationService {
                     new ConversationParticipant(conversation, recipientId)
             ));
         }
+
+        return toSummary(conversation);
+    }
+
+    /**
+     * Retrieves the latest conversation summary only when the requesting user
+     * is one of the conversation participants.
+     */
+    @Transactional(readOnly = true)
+    public ConversationSummary getConversationSummary(UUID conversationId, UUID userId) {
+        if (conversationId == null || userId == null) {
+            throw new IllegalArgumentException("Conversation ID and user ID are required.");
+        }
+
+        // Prevent users outside the conversation from accessing its summary.
+        participantRepository.findByConversation_IdAndUserId(conversationId, userId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Conversation not found or access denied."));
+
+        Conversation conversation = conversationRepository.findById(conversationId)
+                .orElseThrow(() -> new IllegalArgumentException("Conversation not found."));
 
         return toSummary(conversation);
     }
@@ -118,12 +145,20 @@ public class ConversationService {
                 .map(ConversationParticipant::getUserId)
                 .toList();
 
+        Message latestMessage = messageRepository
+                .findFirstByConversation_IdOrderByCreatedAtDescIdDesc(conversation.getId())
+                .orElse(null);
+
+        String lastMessagePreview = latestMessage == null
+                ? null
+                : latestMessage.getContent();
+
         return new ConversationSummary(
                 conversation.getId(),
                 participantIds,
                 conversation.getArtworkId(),
-                null,
-                null
+                lastMessagePreview,
+                latestMessage == null ? null : latestMessage.getCreatedAt()
         );
     }
 
