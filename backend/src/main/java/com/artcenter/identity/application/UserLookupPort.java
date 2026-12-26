@@ -4,7 +4,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Read-only port exposing user lookups across module boundaries.
+ * Read-only port exposing user lookups across module boundaries without
+ * leaking identity repositories (used by communication, artwork, and sales modules).
  */
 public interface UserLookupPort {
 
@@ -16,4 +17,9 @@ public interface UserLookupPort {
      * Checks whether the user has an active account and active ARTIST role.
      */
     boolean isEligibleArtist(UUID userId);
+
+    /**
+     * Returns minimal recipient contact info for notification email delivery (ART-93).
+     */
+    Optional<NotificationRecipient> findNotificationRecipient(UUID userId);
 }

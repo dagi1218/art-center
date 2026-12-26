@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Identity adapter backing UserLookupPort.
+ * Identity adapter backing {@link UserLookupPort}.
  */
 @Component
 public class IdentityUserLookupAdapter implements UserLookupPort {
@@ -57,5 +57,20 @@ public class IdentityUserLookupAdapter implements UserLookupPort {
         return userRoleRepository.findByUserIdAndRoleType(userId, "ARTIST")
                 .map(role -> "ACTIVE".equalsIgnoreCase(role.getAuthorizationState()))
                 .orElse(false);
+    }
+
+    @Override
+    public Optional<NotificationRecipient> findNotificationRecipient(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        return userAccountRepository.findById(userId)
+                .map(user -> new NotificationRecipient(
+                        user.getId(),
+                        user.getEmail(),
+                        user.getFirstName(),
+                        user.getLastName(),
+                        user.isEmailVerified()
+                ));
     }
 }
