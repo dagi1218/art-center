@@ -74,6 +74,16 @@ public class Artwork {
     @Column(nullable = false, length = 32)
     private Visibility visibility = Visibility.PRIVATE;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visibility_before_archive", length = 32)
+    private Visibility visibilityBeforeArchive;
+
+    @Column(name = "administratively_restricted", nullable = false)
+    private boolean administrativelyRestricted;
+
+    @Column(name = "administrative_restriction_reason", length = 1000)
+    private String administrativeRestrictionReason;
+
     @Column(name = "authenticity_confirmed", nullable = false)
     private boolean authenticityConfirmed;
 
@@ -290,6 +300,34 @@ public class Artwork {
     public Visibility getVisibility() {
         return visibility;
     }
+    public void archive() {
+        if (lifecycleState == LifecycleState.ARCHIVED) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_ALREADY_ARCHIVED", "Artwork is already archived.");
+        }
+        visibilityBeforeArchive = visibility;
+        lifecycleState = LifecycleState.ARCHIVED;
+    }
+
+    public void restore() {
+        if (lifecycleState != LifecycleState.ARCHIVED) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_NOT_ARCHIVED", "Only archived artwork can be restored.");
+        }
+        lifecycleState = visibilityBeforeArchive == Visibility.PRIVATE ? LifecycleState.DRAFT : LifecycleState.PUBLISHED;
+        visibility = visibilityBeforeArchive == null ? Visibility.PRIVATE : visibilityBeforeArchive;
+        visibilityBeforeArchive = null;
+    }
+
+    public void setAdministrativeRestriction(boolean restricted, String reason) {
+        if (restricted && (reason == null || reason.isBlank())) {
+            throw new IllegalArgumentException("A reason is required when restricting artwork.");
+        }
+        administrativelyRestricted = restricted;
+        administrativeRestrictionReason = restricted ? reason.trim() : null;
+    }
+
+    public Visibility getVisibilityBeforeArchive() { return visibilityBeforeArchive; }
+    public boolean isAdministrativelyRestricted() { return administrativelyRestricted; }
+    public String getAdministrativeRestrictionReason() { return administrativeRestrictionReason; }
 
     public boolean isAuthenticityConfirmed() {
         return authenticityConfirmed;

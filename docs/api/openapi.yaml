@@ -2559,6 +2559,39 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /admin/artworks/{artworkId}/restriction:
+    put:
+      summary: Set or clear an administrative restriction on an artwork (ART-9, ART-39)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [restricted]
+              properties:
+                restricted: { type: boolean }
+                reason: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Administrative restriction updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /admin/reports:
     get:
       summary: View moderation report queue (ART-84)
