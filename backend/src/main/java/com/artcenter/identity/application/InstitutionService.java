@@ -12,6 +12,8 @@ import com.artcenter.identity.domain.VerificationStatus;
 import com.artcenter.identity.infrastructure.InstitutionRepresentativeRepository;
 import com.artcenter.identity.infrastructure.InstitutionRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -132,6 +134,11 @@ public class InstitutionService {
                         isAdmin || editableIds.contains(inst.getId())
                 ))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<InstitutionSearchResult> searchPublic(String query, Pageable pageable) {
+        return institutionRepository.searchPublic(query, pageable).map(InstitutionSearchResult::from);
     }
 
     @Transactional(readOnly = true)

@@ -3,7 +3,11 @@ package com.artcenter.artwork.infrastructure;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,4 +21,37 @@ public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
     );
 
     Optional<Artwork> findByIdAndArtistId(UUID id, UUID artistId);
+
+    @Query(
+            value = """
+                    SELECT DISTINCT a
+                    FROM Artwork a LEFT JOIN a.tags tag
+                    WHERE a.lifecycleState = com.artcenter.artwork.domain.LifecycleState.PUBLISHED
+                      AND a.visibility = com.artcenter.artwork.domain.Visibility.PUBLIC
+                      AND (
+                        LOCATE(:query, LOWER(a.title)) > 0
+                        OR LOCATE(:query, LOWER(a.artistName)) > 0
+                        OR LOCATE(:query, LOWER(a.medium)) > 0
+                        OR LOCATE(:query, LOWER(COALESCE(a.category, ''))) > 0
+                        OR LOCATE(:query, LOWER(COALESCE(a.description, ''))) > 0
+                        OR LOCATE(:query, LOWER(tag)) > 0
+                      )
+                    ORDER BY a.updatedAt DESC, a.id ASC
+                    """,
+            countQuery = """
+                    SELECT COUNT(DISTINCT a)
+                    FROM Artwork a LEFT JOIN a.tags tag
+                    WHERE a.lifecycleState = com.artcenter.artwork.domain.LifecycleState.PUBLISHED
+                      AND a.visibility = com.artcenter.artwork.domain.Visibility.PUBLIC
+                      AND (
+                        LOCATE(:query, LOWER(a.title)) > 0
+                        OR LOCATE(:query, LOWER(a.artistName)) > 0
+                        OR LOCATE(:query, LOWER(a.medium)) > 0
+                        OR LOCATE(:query, LOWER(COALESCE(a.category, ''))) > 0
+                        OR LOCATE(:query, LOWER(COALESCE(a.description, ''))) > 0
+                        OR LOCATE(:query, LOWER(tag)) > 0
+                      )
+                    """
+    )
+    Page<Artwork> searchPublic(@Param("query") String query, Pageable pageable);
 }

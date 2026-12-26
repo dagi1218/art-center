@@ -14,6 +14,8 @@ import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
 import com.artcenter.identity.infrastructure.ArtistProfileRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
 import com.artcenter.identity.infrastructure.UserRoleRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,6 +94,20 @@ public class ArtistProfileService {
         AuthenticatedUserSummary user = requireApprovedArtist();
         ArtistProfile profile = loadOrDefaultProfile(user.id());
         return ArtistPublicProfileResponse.from(profile, true);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ArtistProfileSearchResult> searchPublic(String query, Pageable pageable) {
+        return profileRepository.searchPublic(query, pageable)
+                .map(profile -> new ArtistProfileSearchResult(
+                        UUID.fromString(profile.getId()),
+                        profile.getDisplayName(),
+                        profile.getHeadline(),
+                        profile.getPrimaryMedium(),
+                        profile.getBio(),
+                        profile.getLocation(),
+                        profile.getUpdatedAt().toInstant()
+                ));
     }
 
     @Transactional

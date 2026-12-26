@@ -1683,18 +1683,25 @@ paths:
   # ---------------------------------------------------------------------------
   /discovery/search:
     get:
-      summary: Unified platform search across public artworks, artists & exhibitions (ART-72, ART-73)
+      summary: Search public artworks, artist profiles, and institutions (ART-72)
+      description: >
+        Public keyword or phrase search. Results include only PUBLISHED/PUBLIC artworks,
+        PUBLIC artist profiles with an active ARTIST role, and non-REVOKED institutions.
+        Empty or whitespace-only queries return an empty page. Results are grouped in
+        ARTWORK, ARTIST, INSTITUTION order, with each group sorted by most recently updated.
+        Exhibition search is not available until the exhibition module (ART-6) is implemented.
       tags: [Discovery]
       parameters:
         - name: q
           in: query
           schema:
             type: string
+            maxLength: 200
         - name: type
           in: query
           schema:
             type: string
-            enum: [ALL, ARTWORKS, ARTISTS, EXHIBITIONS]
+            enum: [ALL, ARTWORKS, ARTISTS, INSTITUTIONS]
             default: ALL
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/Size"
@@ -1704,7 +1711,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ArtworkPage"
+                $ref: "#/components/schemas/DiscoverySearchPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /discovery/recommendations:
     get:
@@ -3413,6 +3422,73 @@ components:
           type: integer
         totalPages:
           type: integer
+
+    DiscoverySearchPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscoverySearchResult"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    DiscoverySearchResult:
+      type: object
+      required: [contentType, id, title, updatedAt]
+      properties:
+        contentType:
+          type: string
+          enum: [ARTWORK, ARTIST, INSTITUTION]
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: Artwork title, artist display name, or institution name.
+        subtitle:
+          type: string
+          nullable: true
+          description: Artist name, artist medium, or institution type depending on contentType.
+        snippet:
+          type: string
+          nullable: true
+          maxLength: 240
+          description: Short excerpt drawn only from publicly visible profile or description text.
+        imageUrl:
+          type: string
+          nullable: true
+          description: Present only for public published artworks.
+        location:
+          type: string
+          nullable: true
+        medium:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        priceEtb:
+          type: number
+          nullable: true
+        institutionType:
+          type: string
+          nullable: true
+          enum: [GALLERY, MUSEUM, ART_SPACE, FOUNDATION, CULTURAL_CENTER]
+        verificationStatus:
+          type: string
+          nullable: true
+          enum: [UNVERIFIED, PENDING, VERIFIED]
+        updatedAt:
+          type: string
+          format: date-time
 
     MediaAssetResponse:
       type: object
