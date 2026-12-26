@@ -1683,13 +1683,21 @@ paths:
   # ---------------------------------------------------------------------------
   /discovery/search:
     get:
-      summary: Search public artworks, artist profiles, and institutions (ART-72)
+      summary: Search, filter, and sort public discovery results (ART-72, ART-73)
       description: >
         Public keyword or phrase search. Results include only PUBLISHED/PUBLIC artworks,
         PUBLIC artist profiles with an active ARTIST role, and non-REVOKED institutions.
-        Empty or whitespace-only queries return an empty page. Results are grouped in
-        ARTWORK, ARTIST, INSTITUTION order, with each group sorted by most recently updated.
-        Exhibition search is not available until the exhibition module (ART-6) is implemented.
+        Empty or whitespace-only queries return an empty page. By default results retain the
+        ARTWORK, ARTIST, INSTITUTION grouping, with each group sorted by most recently updated;
+        this deterministic default is not a ranked relevance score. NEWEST and OLDEST sort all
+        result types together by creation time, falling back to updated time when creation time
+        is unavailable. PRICE_ASC and PRICE_DESC require artwork results. CATEGORY_ASC requires
+        one effective type with a category/type field (artworks or institutions), selected
+        explicitly or by a type-specific filter. Type-specific
+        filters narrow ALL to their supported type; filters for multiple types or a filter that
+        conflicts with an explicitly selected type return 400. Negative price bounds and a
+        minimum price greater than the maximum also return 400. Popularity sorting and style,
+        subject, and exhibition-format filtering are not available.
       tags: [Discovery]
       parameters:
         - name: q
@@ -1703,6 +1711,60 @@ paths:
             type: string
             enum: [ALL, ARTWORKS, ARTISTS, INSTITUTIONS]
             default: ALL
+        - name: medium
+          in: query
+          description: Artwork medium; narrows ALL to ARTWORKS.
+          schema:
+            type: string
+            maxLength: 80
+        - name: category
+          in: query
+          description: Exact artwork category; narrows ALL to ARTWORKS.
+          schema:
+            type: string
+            maxLength: 80
+        - name: minPriceEtb
+          in: query
+          description: Inclusive minimum artwork price; narrows ALL to ARTWORKS.
+          schema:
+            type: number
+            minimum: 0
+        - name: maxPriceEtb
+          in: query
+          description: Inclusive maximum artwork price; narrows ALL to ARTWORKS.
+          schema:
+            type: number
+            minimum: 0
+        - name: availability
+          in: query
+          description: Artwork commercial status; narrows ALL to ARTWORKS.
+          schema:
+            type: string
+            enum: [Available, "In auction", Reserved, Sold, Exhibited]
+        - name: location
+          in: query
+          description: Artist location; narrows ALL to ARTISTS.
+          schema:
+            type: string
+            maxLength: 120
+        - name: institutionType
+          in: query
+          description: Institution type; narrows ALL to INSTITUTIONS.
+          schema:
+            type: string
+            enum: [GALLERY, MUSEUM, ART_SPACE, FOUNDATION, CULTURAL_CENTER]
+        - name: sort
+          in: query
+          description: >
+            Defaults to RELEVANCE, which means the existing grouped/update-time order and is
+            not a relevance ranking. PRICE sorts require artwork results selected explicitly
+            or by an artwork filter. CATEGORY_ASC requires artwork or institution results
+            selected explicitly or by their type-specific filter. Unsupported values, including
+            POPULARITY, return 400.
+          schema:
+            type: string
+            enum: [RELEVANCE, NEWEST, OLDEST, PRICE_ASC, PRICE_DESC, CATEGORY_ASC]
+            default: RELEVANCE
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/Size"
       responses:

@@ -15,5 +15,7 @@ public interface ArtistProfileSearchProjection {
 
     String getLocation();
 
+    OffsetDateTime getCreatedAt();
+
     OffsetDateTime getUpdatedAt();
 }

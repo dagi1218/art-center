@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -367,6 +368,347 @@ class DiscoverySearchIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_SEARCH_PAGINATION"));
     }
 
+    @Test
+    void combinedArtworkFiltersNarrowTypeAndNeverRevealHiddenMatches() throws Exception {
+        createArtwork(
+                "Combined Filter Public Match",
+                null,
+                "/combined-public.jpg",
+                LifecycleState.PUBLISHED,
+                Visibility.PUBLIC,
+                "Oil",
+                "Painting",
+                new BigDecimal("5000"),
+                "Available"
+        );
+        createArtwork(
+                "Combined Filter Wrong Medium",
+                null,
+                "/combined-medium.jpg",
+                LifecycleState.PUBLISHED,
+                Visibility.PUBLIC,
+                "Watercolor",
+                "Painting",
+                new BigDecimal("5000"),
+                "Available"
+        );
+        createArtwork(
+                "Combined Filter Hidden Match",
+                "PRIVATE_FILTER_SECRET",
+                "/combined-hidden.jpg",
+                LifecycleState.DRAFT,
+                Visibility.PRIVATE,
+                "Oil",
+                "Painting",
+                new BigDecimal("5000"),
+                "Available"
+        );
+
+        String response = mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "combined filter")
+                        .param("medium", "oil")
+                        .param("category", "painting")
+                        .param("minPriceEtb", "4500")
+                        .param("maxPriceEtb", "5500")
+                        .param("availability", "available"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].contentType").value("ARTWORK"))
+                .andExpect(jsonPath("$.items[0].title").value("Combined Filter Public Match"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(response).doesNotContain("PRIVATE_FILTER_SECRET", "Combined Filter Hidden Match");
+    }
+
+    @Test
+    void optionalArtworkMetadataDoesNotExcludeResultsWhenItsFilterIsAbsent() throws Exception {
+        createArtwork(
+                "Optional Metadata Fixture Artwork",
+                null,
+                "/optional-metadata.jpg",
+                LifecycleState.PUBLISHED,
+                Visibility.PUBLIC,
+                "Oil",
+                null,
+                new BigDecimal("2500"),
+                "Available"
+        );
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "optional metadata fixture")
+                        .param("medium", "Oil"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].contentType").value("ARTWORK"))
+                .andExpect(jsonPath("$.items[0].category").value(nullValue()));
+    }
+
+    @Test
+    void artistLocationAndInstitutionTypeFiltersNarrowAllToTheirContentType() throws Exception {
+        UserAccount matchingArtist = createUser("location-filter-match");
+        grantArtistRole(matchingArtist, "ACTIVE");
+        artistProfileRepository.save(new ArtistProfile(
+                matchingArtist.getId(),
+                "Location Filter Fixture Artist",
+                null,
+                null,
+                "Bahir Dar",
+                null,
+                null,
+                List.of(),
+                List.of()
+        ));
+        UserAccount otherArtist = createUser("location-filter-other");
+        grantArtistRole(otherArtist, "ACTIVE");
+        artistProfileRepository.save(new ArtistProfile(
+                otherArtist.getId(),
+                "Location Filter Fixture Other",
+                null,
+                null,
+                "Addis Ababa",
+                null,
+                null,
+                List.of(),
+                List.of()
+        ));
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "location filter fixture")
+                        .param("location", "Bahir"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].contentType").value("ARTIST"))
+                .andExpect(jsonPath("$.items[0].location").value("Bahir Dar"));
+
+        UserAccount owner = createUser("institution-type-filter");
+        institutionRepository.save(new Institution(
+                UUID.randomUUID(),
+                "Institution Type Filter Fixture Gallery",
+                InstitutionType.GALLERY,
+                "Addis Ababa",
+                "Institution type fixture.",
+                null,
+                owner.getId()
+        ));
+        institutionRepository.save(new Institution(
+                UUID.randomUUID(),
+                "Institution Type Filter Fixture Museum",
+                InstitutionType.MUSEUM,
+                "Addis Ababa",
+                "Institution type fixture.",
+                null,
+                owner.getId()
+        ));
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "institution type filter fixture")
+                        .param("institutionType", "MUSEUM"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].contentType").value("INSTITUTION"))
+                .andExpect(jsonPath("$.items[0].institutionType").value("MUSEUM"));
+    }
+
+    @Test
+    void explicitDateSortsMergeContentTypesByCreationTime() throws Exception {
+        Artwork artwork = createArtwork(
+                "Global Date Fixture Artwork",
+                null,
+                "/global-artwork.jpg",
+                LifecycleState.PUBLISHED,
+                Visibility.PUBLIC
+        );
+        UserAccount artist = createUser("global-date-artist");
+        grantArtistRole(artist, "ACTIVE");
+        artistProfileRepository.save(new ArtistProfile(
+                artist.getId(),
+                "Global Date Fixture Artist",
+                null,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                List.of()
+        ));
+        UserAccount owner = createUser("global-date-institution");
+        Institution institution = institutionRepository.save(new Institution(
+                UUID.randomUUID(),
+                "Global Date Fixture Institution",
+                InstitutionType.GALLERY,
+                "Addis Ababa",
+                "Global date fixture.",
+                null,
+                owner.getId()
+        ));
+
+        Instant oldest = Instant.parse("2020-01-01T00:00:00Z");
+        Instant middle = Instant.parse("2021-01-01T00:00:00Z");
+        Instant newest = Instant.parse("2022-01-01T00:00:00Z");
+        entityManager.flush();
+        entityManager.createNativeQuery(
+                        "UPDATE artworks SET created_at = :createdAt WHERE id = :id"
+                )
+                .setParameter("createdAt", oldest)
+                .setParameter("id", artwork.getId())
+                .executeUpdate();
+        entityManager.createNativeQuery(
+                        "UPDATE artist_profiles SET created_at = :createdAt WHERE user_id = :id"
+                )
+                .setParameter("createdAt", middle)
+                .setParameter("id", artist.getId())
+                .executeUpdate();
+        entityManager.createNativeQuery(
+                        "UPDATE institutions SET created_at = :createdAt WHERE id = :id"
+                )
+                .setParameter("createdAt", newest)
+                .setParameter("id", institution.getId())
+                .executeUpdate();
+        entityManager.clear();
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "global date fixture")
+                        .param("sort", "NEWEST"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].contentType").value("INSTITUTION"))
+                .andExpect(jsonPath("$.items[1].contentType").value("ARTIST"))
+                .andExpect(jsonPath("$.items[2].contentType").value("ARTWORK"));
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "global date fixture")
+                        .param("sort", "NEWEST")
+                        .param("size", "1")
+                        .param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].contentType").value("ARTIST"));
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "global date fixture")
+                        .param("sort", "OLDEST"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].contentType").value("ARTWORK"))
+                .andExpect(jsonPath("$.items[1].contentType").value("ARTIST"))
+                .andExpect(jsonPath("$.items[2].contentType").value("INSTITUTION"));
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "global date fixture")
+                        .param("sort", "OLDEST")
+                        .param("size", "1")
+                        .param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].contentType").value("ARTIST"));
+    }
+
+    @Test
+    void priceAndCategorySortsUseOnlyTheirSupportedContentTypes() throws Exception {
+        createArtwork(
+                "Price Sort Fixture Expensive",
+                null,
+                "/price-expensive.jpg",
+                LifecycleState.PUBLISHED,
+                Visibility.PUBLIC,
+                "Oil",
+                "Painting",
+                new BigDecimal("3000"),
+                "Available"
+        );
+        createArtwork(
+                "Price Sort Fixture Cheap",
+                null,
+                "/price-cheap.jpg",
+                LifecycleState.PUBLISHED,
+                Visibility.PUBLIC,
+                "Oil",
+                "Painting",
+                new BigDecimal("1000"),
+                "Available"
+        );
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "price sort fixture")
+                        .param("type", "ARTWORKS")
+                        .param("sort", "PRICE_ASC"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].title").value("Price Sort Fixture Cheap"))
+                .andExpect(jsonPath("$.items[1].title").value("Price Sort Fixture Expensive"));
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "price sort fixture")
+                        .param("type", "ARTWORKS")
+                        .param("sort", "PRICE_DESC"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].title").value("Price Sort Fixture Expensive"))
+                .andExpect(jsonPath("$.items[1].title").value("Price Sort Fixture Cheap"));
+
+        UserAccount owner = createUser("category-sort-institution");
+        institutionRepository.save(new Institution(
+                UUID.randomUUID(),
+                "Institution Category Sort Fixture Gallery",
+                InstitutionType.GALLERY,
+                "Addis Ababa",
+                "Category sort fixture.",
+                null,
+                owner.getId()
+        ));
+        institutionRepository.save(new Institution(
+                UUID.randomUUID(),
+                "Institution Category Sort Fixture Space",
+                InstitutionType.ART_SPACE,
+                "Addis Ababa",
+                "Category sort fixture.",
+                null,
+                owner.getId()
+        ));
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "institution category sort fixture")
+                        .param("type", "INSTITUTIONS")
+                        .param("sort", "CATEGORY_ASC"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].institutionType").value("ART_SPACE"))
+                .andExpect(jsonPath("$.items[1].institutionType").value("GALLERY"));
+    }
+
+    @Test
+    void invalidPriceSortAndIncompatibleFiltersReturnBadRequest() throws Exception {
+        mockMvc.perform(get(SEARCH_URL).param("q", "x").param("sort", "POPULARITY"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH_SORT"));
+        mockMvc.perform(get(SEARCH_URL).param("q", "x").param("minPriceEtb", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH_PRICE"));
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "x")
+                        .param("minPriceEtb", "200")
+                        .param("maxPriceEtb", "100"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH_PRICE"));
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "x")
+                        .param("type", "ARTISTS")
+                        .param("medium", "Oil"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH_FILTER"));
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "x")
+                        .param("medium", "Oil")
+                        .param("institutionType", "GALLERY"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH_FILTER"));
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "x")
+                        .param("sort", "PRICE_ASC"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH_SORT"));
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "x")
+                        .param("type", "ARTISTS")
+                        .param("sort", "CATEGORY_ASC"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH_SORT"));
+    }
+
     private UserAccount createUser(String prefix) {
         UUID id = UUID.randomUUID();
         return userAccountRepository.save(new UserAccount(
@@ -385,24 +727,48 @@ class DiscoverySearchIntegrationTest {
         userRoleRepository.save(new UserRole(UUID.randomUUID(), artist.getId(), "ARTIST", state));
     }
 
-    private void createArtwork(
+    private Artwork createArtwork(
             String title,
             String description,
             String imageUrl,
             LifecycleState lifecycleState,
             Visibility visibility
     ) {
+        return createArtwork(
+                title,
+                description,
+                imageUrl,
+                lifecycleState,
+                visibility,
+                "Oil",
+                "Painting",
+                new BigDecimal("5000"),
+                "Available"
+        );
+    }
+
+    private Artwork createArtwork(
+            String title,
+            String description,
+            String imageUrl,
+            LifecycleState lifecycleState,
+            Visibility visibility,
+            String medium,
+            String category,
+            BigDecimal priceEtb,
+            String availability
+    ) {
         Artwork artwork = artworkRepository.save(Artwork.createDraft(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "Search Artist",
                 title,
-                "Oil",
+                medium,
                 "30 x 40 cm",
                 2026,
                 LocalDate.of(2026, 1, 1),
-                new BigDecimal("5000"),
-                "Painting",
+                priceEtb,
+                category,
                 description,
                 imageUrl,
                 true,
@@ -410,12 +776,15 @@ class DiscoverySearchIntegrationTest {
         ));
         entityManager.flush();
         entityManager.createNativeQuery(
-                        "UPDATE artworks SET lifecycle_state = :lifecycleState, visibility = :visibility "
+                        "UPDATE artworks SET lifecycle_state = :lifecycleState, visibility = :visibility, "
+                                + "commercial_status = :availability "
                                 + "WHERE id = :id"
                 )
                 .setParameter("lifecycleState", lifecycleState.name())
                 .setParameter("visibility", visibility.name())
+                .setParameter("availability", availability)
                 .setParameter("id", artwork.getId())
                 .executeUpdate();
+        return artwork;
     }
 }
