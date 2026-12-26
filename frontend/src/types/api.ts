@@ -123,6 +123,89 @@ export interface CuratorInvitationResponse {
 
 export type LifecycleState = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type Visibility = "PUBLIC" | "UNLISTED" | "PRIVATE";
+export type SaleAvailabilityStatus = "AVAILABLE" | "RESERVED" | "SOLD";
+
+export interface ArtistArtwork {
+  id: string;
+  title: string;
+  imageUrl: string;
+  medium: string;
+  dimensions: string;
+  year: number;
+  description?: string | null;
+  creationDate?: string | null;
+  tags: string[];
+  lifecycleState: LifecycleState;
+  visibility: Visibility;
+  saleAvailabilityStatus: "Available" | "Reserved" | "Sold" | "In auction" | "Exhibited";
+  auctionParticipationStatus: string;
+  authenticityDeclaration?: string | null;
+  authenticityEvidenceUrl?: string | null;
+}
+
+export interface UpdateArtworkMetadataRequest {
+  title: string;
+  description?: string | null;
+  tags: string[];
+  medium: string;
+  dimensions: string;
+  creationDate?: string | null;
+}
+
+export type ArtworkSubmissionType = "AUCTION" | "CURATED_EXHIBITION";
+export type ArtworkReviewStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface ArtworkSubmission {
+  id: string;
+  artworkId: string;
+  ownerId: string;
+  type: ArtworkSubmissionType;
+  targetReference: string;
+  details: string;
+  status: ArtworkReviewStatus;
+  reviewerId?: string | null;
+  decisionNote?: string | null;
+  createdAt: string;
+  decidedAt?: string | null;
+}
+
+export type SensitiveArtworkChangeType = "PRIMARY_IMAGE" | "OWNERSHIP" | "PROVENANCE" | "AUTHENTICITY";
+
+export interface SensitiveArtworkChange {
+  id: string;
+  artworkId: string;
+  ownerId: string;
+  changeType: SensitiveArtworkChangeType;
+  requestedValue: string;
+  evidenceReference: string;
+  status: ArtworkReviewStatus;
+  reviewerId?: string | null;
+  decisionNote?: string | null;
+  createdAt: string;
+  decidedAt?: string | null;
+}
+
+export interface SensitiveArtworkChangeRequest {
+  changeType: SensitiveArtworkChangeType;
+  requestedValue: string;
+  evidenceReference: string;
+}
+
+export interface UpdateSaleAvailabilityRequest {
+  status: SaleAvailabilityStatus;
+  reason?: string;
+}
+
+export interface ArtworkStatusHistoryEntry {
+  id: string;
+  artworkId: string;
+  dimension: string;
+  previousValue?: string | null;
+  newValue: string;
+  actorId: string;
+  reason?: string | null;
+  createdAt: string;
+}
 
 export interface ArtworkDraftDetail extends ArtworkSummary {
   category?: string | null;

@@ -15,6 +15,8 @@ import java.util.UUID;
 import java.util.Optional;
 
 public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
+    List<Artwork> findAllByArtistIdOrderByUpdatedAtDesc(UUID artistId);
+
     List<Artwork> findByArtistIdAndLifecycleStateAndVisibilityOrderByUpdatedAtDesc(
             UUID artistId,
             LifecycleState lifecycleState,

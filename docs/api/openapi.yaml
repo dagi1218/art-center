@@ -958,8 +958,27 @@ paths:
                 $ref: "#/components/schemas/ArtworkDetail"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /artworks/mine:
+    get:
+      summary: List the caller's artworks for portfolio management (ART-35)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: The caller's artworks ordered by most recently updated
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtworkDetail"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     patch:
-      summary: Update artwork metadata or submit sensitive-change review if locked (ART-35, ART-38)
+      summary: Edit ordinary artwork metadata (ART-35)
       x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
@@ -971,10 +990,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateArtworkRequest"
+              $ref: "#/components/schemas/UpdateArtworkMetadataRequest"
       responses:
         "200":
-          description: Artwork updated (or change review opened if published/in-auction)
+          description: Valid ordinary metadata changes are applied immediately
           content:
             application/json:
               schema:
@@ -990,7 +1009,7 @@ paths:
 
   /artworks/{artworkId}/publish:
     post:
-      summary: Publish artwork with mandatory authenticity declaration (ART-35, ART-40)
+      summary: Publish an eligible portfolio artwork (ART-35)
       x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
@@ -1003,14 +1022,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [authenticityConfirmed, visibility]
+              required: [visibility]
               properties:
-                authenticityConfirmed:
-                  type: boolean
-                  example: true
                 visibility:
                   type: string
                   enum: [PUBLIC, UNLISTED]
+                  description: Portfolio visibility; does not change sale availability or auction participation.
       responses:
         "200":
           description: Artwork published
@@ -3412,6 +3429,37 @@ components:
           items:
             type: string
             maxLength: 40
+
+    UpdateArtworkMetadataRequest:
+      type: object
+      required: [title, medium, dimensions]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 2500
+        tags:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+        medium:
+          type: string
+          minLength: 1
+          maxLength: 80
+        dimensions:
+          type: string
+          minLength: 1
+          maxLength: 80
+        creationDate:
+          type: string
+          format: date
+          description: Optional exact creation date; cannot be in the future.
 
     ArtworkSummary:
       type: object

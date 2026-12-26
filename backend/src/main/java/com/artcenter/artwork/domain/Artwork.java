@@ -223,6 +223,30 @@ public class Artwork {
         }
     }
 
+    public void updateMetadata(String title, String description, Set<String> tags, String medium,
+                               String dimensions, LocalDate creationDate) {
+        this.title = title;
+        this.description = description;
+        this.tags.clear();
+        this.tags.addAll(tags);
+        this.medium = medium;
+        this.dimensions = dimensions;
+        this.creationDate = creationDate;
+        if (creationDate != null) this.yearCreated = creationDate.getYear();
+    }
+
+    public void publish(Visibility requestedVisibility) {
+        if (lifecycleState == LifecycleState.ARCHIVED) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_ARCHIVED", "Restore the artwork before publishing it.");
+        }
+        if (requestedVisibility == null || requestedVisibility == Visibility.PRIVATE) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "INVALID_PUBLICATION_VISIBILITY",
+                    "Published artwork visibility must be PUBLIC or UNLISTED.");
+        }
+        lifecycleState = LifecycleState.PUBLISHED;
+        visibility = requestedVisibility;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
