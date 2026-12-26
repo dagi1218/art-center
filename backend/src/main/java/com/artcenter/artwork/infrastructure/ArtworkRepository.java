@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.Optional;
@@ -24,34 +25,68 @@ public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
 
     @Query(
             value = """
-                    SELECT DISTINCT a
-                    FROM Artwork a LEFT JOIN a.tags tag
+                    SELECT a
+                    FROM Artwork a
                     WHERE a.lifecycleState = com.artcenter.artwork.domain.LifecycleState.PUBLISHED
                       AND a.visibility = com.artcenter.artwork.domain.Visibility.PUBLIC
+                      AND (:medium IS NULL OR LOWER(a.medium) = LOWER(:medium))
+                      AND (:category IS NULL OR LOWER(a.category) = LOWER(:category))
+                      AND (:minPriceEtb IS NULL OR a.priceEtb >= :minPriceEtb)
+                      AND (:maxPriceEtb IS NULL OR a.priceEtb <= :maxPriceEtb)
+                      AND (:availability IS NULL OR LOWER(a.commercialStatus) = LOWER(:availability))
                       AND (
                         LOCATE(:query, LOWER(a.title)) > 0
                         OR LOCATE(:query, LOWER(a.artistName)) > 0
                         OR LOCATE(:query, LOWER(a.medium)) > 0
                         OR LOCATE(:query, LOWER(COALESCE(a.category, ''))) > 0
                         OR LOCATE(:query, LOWER(COALESCE(a.description, ''))) > 0
-                        OR LOCATE(:query, LOWER(tag)) > 0
+                        OR EXISTS (
+                            SELECT tag FROM Artwork tagged
+                            JOIN tagged.tags tag
+                            WHERE tagged = a AND LOCATE(:query, LOWER(tag)) > 0
+                        )
                       )
-                    ORDER BY a.updatedAt DESC, a.id ASC
+                    ORDER BY
+                      CASE WHEN :sortOrder = 'OLDEST' THEN a.createdAt END ASC,
+                      CASE WHEN :sortOrder = 'NEWEST' THEN a.createdAt END DESC,
+                      CASE WHEN :sortOrder = 'PRICE_ASC' THEN a.priceEtb END ASC,
+                      CASE WHEN :sortOrder = 'PRICE_DESC' THEN a.priceEtb END DESC,
+                      CASE WHEN :sortOrder = 'CATEGORY_ASC' THEN a.category END ASC,
+                      CASE WHEN :sortOrder = 'RELEVANCE' THEN a.updatedAt END DESC,
+                      a.id ASC
                     """,
             countQuery = """
-                    SELECT COUNT(DISTINCT a)
-                    FROM Artwork a LEFT JOIN a.tags tag
+                    SELECT COUNT(a)
+                    FROM Artwork a
                     WHERE a.lifecycleState = com.artcenter.artwork.domain.LifecycleState.PUBLISHED
                       AND a.visibility = com.artcenter.artwork.domain.Visibility.PUBLIC
+                      AND (:medium IS NULL OR LOWER(a.medium) = LOWER(:medium))
+                      AND (:category IS NULL OR LOWER(a.category) = LOWER(:category))
+                      AND (:minPriceEtb IS NULL OR a.priceEtb >= :minPriceEtb)
+                      AND (:maxPriceEtb IS NULL OR a.priceEtb <= :maxPriceEtb)
+                      AND (:availability IS NULL OR LOWER(a.commercialStatus) = LOWER(:availability))
                       AND (
                         LOCATE(:query, LOWER(a.title)) > 0
                         OR LOCATE(:query, LOWER(a.artistName)) > 0
                         OR LOCATE(:query, LOWER(a.medium)) > 0
                         OR LOCATE(:query, LOWER(COALESCE(a.category, ''))) > 0
                         OR LOCATE(:query, LOWER(COALESCE(a.description, ''))) > 0
-                        OR LOCATE(:query, LOWER(tag)) > 0
+                        OR EXISTS (
+                            SELECT tag FROM Artwork tagged
+                            JOIN tagged.tags tag
+                            WHERE tagged = a AND LOCATE(:query, LOWER(tag)) > 0
+                        )
                       )
                     """
     )
-    Page<Artwork> searchPublic(@Param("query") String query, Pageable pageable);
+    Page<Artwork> searchPublic(
+            @Param("query") String query,
+            @Param("medium") String medium,
+            @Param("category") String category,
+            @Param("minPriceEtb") BigDecimal minPriceEtb,
+            @Param("maxPriceEtb") BigDecimal maxPriceEtb,
+            @Param("availability") String availability,
+            @Param("sortOrder") String sortOrder,
+            Pageable pageable
+    );
 }
