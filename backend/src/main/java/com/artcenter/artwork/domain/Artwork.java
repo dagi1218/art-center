@@ -63,6 +63,11 @@ public class Artwork {
     @Column(name = "image_url", nullable = false, length = 500)
     private String imageUrl;
 
+    @Column(name = "ownership_details", length = 2500)
+    private String ownershipDetails;
+
+    @Column(name = "provenance_details", length = 2500)
+    private String provenanceDetails;
     @Column(name = "commercial_status", nullable = false, length = 32)
     private String commercialStatus = "Available";
 
@@ -76,6 +81,7 @@ public class Artwork {
 
     @Column(name = "authenticity_confirmed", nullable = false)
     private boolean authenticityConfirmed;
+
 
     @Column(name = "creation_date")
     private LocalDate creationDate;
@@ -312,6 +318,14 @@ public class Artwork {
      * Attaches a media reference to this artwork (ART-37). Keeps the current
      * DRAFT/PRIVATE invariant untouched — the artwork must already be a private draft.
      */
+    public void applySensitiveChange(SensitiveChangeType type, String value) {
+        switch (type) {
+            case PRIMARY_IMAGE -> imageUrl = value;
+            case OWNERSHIP -> ownershipDetails = value;
+            case PROVENANCE -> provenanceDetails = value;
+            case AUTHENTICITY -> authenticityConfirmed = Boolean.parseBoolean(value);
+        }
+    }
     public void assignImageUrl(String imageUrl) {
         ensurePrivateDraftInvariant();
         if (imageUrl == null || imageUrl.isBlank()) {
@@ -319,4 +333,7 @@ public class Artwork {
         }
         this.imageUrl = imageUrl;
     }
+
+    public String getOwnershipDetails() { return ownershipDetails; }
+    public String getProvenanceDetails() { return provenanceDetails; }
 }
