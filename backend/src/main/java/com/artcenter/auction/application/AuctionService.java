@@ -4,6 +4,7 @@ import com.artcenter.auction.api.AuctionResponse;
 import com.artcenter.auction.api.CreateAuctionRequest;
 import com.artcenter.auction.api.UpdateAuctionPricingRequest;
 import com.artcenter.auction.domain.Auction;
+import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
@@ -39,6 +40,17 @@ public class AuctionService {
         this.artworkRepository = artworkRepository;
         this.currentUserPort = currentUserPort;
         this.pricingValidator = pricingValidator;
+    }
+
+    /** Cross-module query used by artwork archival to respect active auction commitments. */
+    @Transactional(readOnly = true)
+    public boolean hasActiveCommitment(UUID artworkId) {
+        return auctionRepository.findByArtworkId(artworkId)
+                .map(auction -> auction.getStatus() == AuctionStatus.PENDING_REVIEW
+                        || auction.getStatus() == AuctionStatus.APPROVED
+                        || auction.getStatus() == AuctionStatus.SCHEDULED
+                        || auction.getStatus() == AuctionStatus.ACTIVE)
+                .orElse(false);
     }
 
     public AuctionResponse createAuction(CreateAuctionRequest request) {
