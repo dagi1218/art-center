@@ -270,4 +270,13 @@ public class AuctionService {
         return AuctionResponse.from(savedAuction);
     }
 
+    /** Returns true only while the referenced auction can still receive submissions. */
+    @Transactional(readOnly = true)
+    public boolean isEligibleSubmissionTarget(UUID auctionId) {
+        return auctionRepository.findById(auctionId)
+                .map(auction -> auction.getStatus() == com.artcenter.auction.domain.AuctionStatus.APPROVED
+                        || auction.getStatus() == com.artcenter.auction.domain.AuctionStatus.SCHEDULED
+                        || auction.getStatus() == com.artcenter.auction.domain.AuctionStatus.ACTIVE)
+                .orElse(false);
+    }
 }
