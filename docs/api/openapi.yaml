@@ -1768,19 +1768,25 @@ paths:
 
   /discovery/preferences:
     get:
-      summary: Get user recommendation category/medium preferences (ART-75)
+      summary: Get the authenticated user's recommendation category/medium preferences (ART-75)
       tags: [Discovery]
       security:
         - CookieAuth: []
       responses:
         "200":
-          description: Saved preferences
+          description: Saved preferences, or empty lists when none have been saved
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DiscoveryPreferences"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     patch:
-      summary: Update user recommendation preferences (ART-75)
+      summary: Update the authenticated user's recommendation preferences (ART-75)
+      description: >
+        Only supplied fields are updated; omitted fields stay unchanged. An empty
+        list clears that preference. Each list accepts at most 20 non-blank values
+        of at most 50 characters. Values are trimmed and duplicates removed.
       tags: [Discovery]
       security:
         - CookieAuth: []
@@ -1789,7 +1795,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/DiscoveryPreferences"
+              $ref: "#/components/schemas/DiscoveryPreferencesPatch"
       responses:
         "200":
           description: Preferences updated
@@ -1797,6 +1803,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DiscoveryPreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      summary: Reset the authenticated user's recommendation preferences to defaults (ART-75)
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Preferences reset to empty lists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoveryPreferences"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /feed:
     get:
@@ -3710,16 +3734,47 @@ components:
 
     DiscoveryPreferences:
       type: object
+      required: [preferredCategories, preferredMediums]
       properties:
         preferredCategories:
           type: array
+          maxItems: 20
+          description: Preference labels; values are trimmed, duplicates removed, and each must be non-blank.
           items:
             type: string
+            minLength: 1
+            maxLength: 50
           example: [Painting, Sculpture]
         preferredMediums:
           type: array
+          maxItems: 20
+          description: Preference labels; values are trimmed, duplicates removed, and each must be non-blank.
           items:
             type: string
+            minLength: 1
+            maxLength: 50
+          example: [Oil on Linen, Charcoal]
+
+    DiscoveryPreferencesPatch:
+      type: object
+      properties:
+        preferredCategories:
+          type: array
+          maxItems: 20
+          description: Preference labels; values are trimmed, duplicates removed, and each must be non-blank.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+          example: [Painting, Sculpture]
+        preferredMediums:
+          type: array
+          maxItems: 20
+          description: Preference labels; values are trimmed, duplicates removed, and each must be non-blank.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
           example: [Oil on Linen, Charcoal]
 
     CreateReviewRequest:
