@@ -8,13 +8,16 @@ import com.artcenter.identity.infrastructure.ArtistProfileRepository;
 import com.artcenter.identity.infrastructure.UserRoleRepository;
 import com.artcenter.sales.api.CommissionResponse;
 import com.artcenter.sales.api.CreateCommissionRequest;
+import com.artcenter.sales.api.UpdateCommissionRequest;
 import com.artcenter.sales.domain.CommissionRequest;
+import com.artcenter.sales.domain.CommissionStatus;
 import com.artcenter.sales.infrastructure.CommissionRequestRepository;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Service
@@ -64,8 +67,118 @@ public class CommissionService {
                 request.targetDate()
         );
 
-        CommissionRequest saved = commissionRepository.save(commission);
-        return CommissionResponse.from(saved);
+        return CommissionResponse.from(commissionRepository.save(commission));
+    }
+
+    public CommissionResponse updateCommission(
+            UUID commissionId,
+            UpdateCommissionRequest request
+    ) {
+        UUID currentUserId = currentUserPort.requireCurrentUser().id();
+
+        CommissionRequest commission = commissionRepository.findById(commissionId)
+                .orElseThrow(() -> new DomainException(
+                        HttpStatus.NOT_FOUND,
+                        "COMMISSION_NOT_FOUND",
+                        "Commission request was not found."
+                ));
+
+        switch (request.action()) {
+            case PROPOSE_TERMS -> {
+                requireArtist(commission, currentUserId);
+                requireStatus(commission, CommissionStatus.REQUESTED);
+
+                BigDecimal proposedPrice = request.proposedPriceEtb();
+                if (proposedPrice == null
+                        || proposedPrice.compareTo(new BigDecimal("100.00")) < 0) {
+                    throw new DomainException(
+                            HttpStatus.BAD_REQUEST,
+                            "COMMISSION_INVALID_PROPOSED_PRICE",
+                            "A proposed price of at least ETB 100 is required."
+                    );
+                }
+
+                commission.proposeTerms(proposedPrice);
+            }
+
+            case ACCEPT -> {
+                requireBuyer(commission, currentUserId);
+                requireStatus(commission, CommissionStatus.PROPOSED);
+                commission.acceptTerms();
+            }
+
+            case UPDATE_PROGRESS -> {
+                requireArtist(commission, currentUserId);
+
+                if (commission.getStatus() != CommissionStatus.AGREED
+                        && commission.getStatus() != CommissionStatus.IN_PROGRESS) {
+                    throw invalidTransition();
+                }
+
+                commission.updateProgress(request.progressNote());
+            }
+
+            case CANCEL -> {
+                requireParticipant(commission, currentUserId);
+
+                if (commission.getStatus() == CommissionStatus.COMPLETED
+                        || commission.getStatus() == CommissionStatus.CANCELLED) {
+                    throw invalidTransition();
+                }
+
+                commission.cancel();
+            }
+        }
+
+        return CommissionResponse.from(commissionRepository.save(commission));
+    }
+
+    private void requireArtist(CommissionRequest commission, UUID userId) {
+        if (!commission.getArtistId().equals(userId)) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "COMMISSION_ARTIST_ONLY",
+                    "Only the assigned artist can perform this action."
+            );
+        }
+    }
+
+    private void requireBuyer(CommissionRequest commission, UUID userId) {
+        if (!commission.getBuyerId().equals(userId)) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "COMMISSION_BUYER_ONLY",
+                    "Only the requesting buyer can perform this action."
+            );
+        }
+    }
+
+    private void requireParticipant(CommissionRequest commission, UUID userId) {
+        if (!commission.getBuyerId().equals(userId)
+                && !commission.getArtistId().equals(userId)) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "COMMISSION_ACCESS_DENIED",
+                    "You are not a participant in this commission."
+            );
+        }
+    }
+
+    private void requireStatus(
+            CommissionRequest commission,
+            CommissionStatus expected
+    ) {
+        if (commission.getStatus() != expected) {
+            throw invalidTransition();
+        }
+    }
+
+    private DomainException invalidTransition() {
+        return new DomainException(
+                HttpStatus.CONFLICT,
+                "COMMISSION_INVALID_TRANSITION",
+                "This action is not allowed for the commission's current status."
+        );
     }
 
     private void validateArtistEligibility(UUID artistId) {

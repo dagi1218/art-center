@@ -12,6 +12,7 @@ import com.artcenter.identity.infrastructure.ArtistProfileRepository;
 import com.artcenter.identity.infrastructure.UserRoleRepository;
 import com.artcenter.sales.api.CommissionResponse;
 import com.artcenter.sales.api.CreateCommissionRequest;
+import com.artcenter.sales.api.UpdateCommissionRequest;
 import com.artcenter.sales.domain.CommissionRequest;
 import com.artcenter.sales.domain.CommissionStatus;
 import com.artcenter.sales.infrastructure.CommissionRequestRepository;
@@ -226,6 +227,248 @@ class CommissionServiceTest {
         assertThatThrownBy(
                 () -> commissionService.createCommission(request)
         ).isInstanceOf(DomainException.class);
+
+        verify(commissionRepository, never()).save(any());
+    }
+
+    // FR-COM-004 workflow test helpers
+
+    private CommissionRequest createTestCommission() {
+        return CommissionRequest.create(
+                UUID.randomUUID(),
+                buyerId,
+                artistId,
+                "Custom portrait",
+                new BigDecimal("5000.00"),
+                LocalDate.now().plusDays(30)
+        );
+    }
+
+    private void givenCurrentUser(UUID userId) {
+        AuthenticatedUserSummary user = mock(AuthenticatedUserSummary.class);
+        when(currentUserPort.requireCurrentUser()).thenReturn(user);
+        when(user.id()).thenReturn(userId);
+    }
+
+    @Test
+    void updateCommission_artistShouldProposeTerms() {
+        CommissionRequest commission = createTestCommission();
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(artistId);
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.PROPOSE_TERMS,
+                new BigDecimal("4500.00"), null
+        );
+
+        CommissionResponse response =
+                commissionService.updateCommission(commissionId, update);
+
+        assertThat(response.status()).isEqualTo(CommissionStatus.PROPOSED);
+        assertThat(response.proposedPriceEtb()).isEqualByComparingTo("4500.00");
+    }
+
+    @Test
+    void updateCommission_buyerShouldAcceptProposedTerms() {
+        CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(buyerId);
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.ACCEPT, null, null
+        );
+
+        CommissionResponse response =
+                commissionService.updateCommission(commissionId, update);
+
+        assertThat(response.status()).isEqualTo(CommissionStatus.AGREED);
+    }
+
+    @Test
+    void updateCommission_artistShouldUpdateProgress() {
+        CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        commission.acceptTerms();
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(artistId);
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.UPDATE_PROGRESS,
+                null, "Initial sketch completed."
+        );
+
+        CommissionResponse response =
+                commissionService.updateCommission(commissionId, update);
+
+        assertThat(response.status()).isEqualTo(CommissionStatus.IN_PROGRESS);
+        assertThat(commission.getProgressNote())
+                .isEqualTo("Initial sketch completed.");
+    }
+
+    @Test
+    void updateCommission_buyerShouldNotProposeTerms() {
+        CommissionRequest commission = createTestCommission();
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(buyerId);
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.PROPOSE_TERMS,
+                new BigDecimal("4500.00"), null
+        );
+
+        assertThatThrownBy(
+                () -> commissionService.updateCommission(commissionId, update)
+        ).isInstanceOf(DomainException.class)
+         .hasMessageContaining("assigned artist");
+
+        verify(commissionRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCommission_shouldRejectInvalidStatusTransition() {
+        CommissionRequest commission = createTestCommission();
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(buyerId);
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.ACCEPT, null, null
+        );
+
+        assertThatThrownBy(
+                () -> commissionService.updateCommission(commissionId, update)
+        ).isInstanceOf(DomainException.class)
+         .hasMessageContaining("current status");
+
+        verify(commissionRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCommission_participantShouldCancelCommission() {
+        CommissionRequest commission = createTestCommission();
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(buyerId);
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.CANCEL, null, null
+        );
+
+        CommissionResponse response =
+                commissionService.updateCommission(commissionId, update);
+
+        assertThat(response.status()).isEqualTo(CommissionStatus.CANCELLED);
+    }
+
+    @Test
+    void updateCommission_shouldRejectMissingCommission() {
+        UUID commissionId = UUID.randomUUID();
+        givenCurrentUser(buyerId);
+
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.empty());
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.CANCEL, null, null
+        );
+
+        assertThatThrownBy(
+                () -> commissionService.updateCommission(commissionId, update)
+        ).isInstanceOf(DomainException.class)
+         .hasMessageContaining("not found");
+
+        verify(commissionRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCommission_shouldRejectNonParticipant() {
+        CommissionRequest commission = createTestCommission();
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(UUID.randomUUID());
+
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.CANCEL, null, null
+        );
+
+        assertThatThrownBy(
+                () -> commissionService.updateCommission(commissionId, update)
+        ).isInstanceOf(DomainException.class)
+         .hasMessageContaining("not a participant");
+
+        verify(commissionRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCommission_shouldRejectProposedPriceBelowMinimum() {
+        CommissionRequest commission = createTestCommission();
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(artistId);
+
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.PROPOSE_TERMS,
+                new BigDecimal("99.00"), null
+        );
+
+        assertThatThrownBy(
+                () -> commissionService.updateCommission(commissionId, update)
+        ).isInstanceOf(DomainException.class)
+         .hasMessageContaining("at least ETB 100");
+
+        verify(commissionRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCommission_shouldRejectRepeatedCancellation() {
+        CommissionRequest commission = createTestCommission();
+        commission.cancel();
+
+        UUID commissionId = commission.getId();
+        givenCurrentUser(buyerId);
+
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+
+        UpdateCommissionRequest update = new UpdateCommissionRequest(
+                UpdateCommissionRequest.Action.CANCEL, null, null
+        );
+
+        assertThatThrownBy(
+                () -> commissionService.updateCommission(commissionId, update)
+        ).isInstanceOf(DomainException.class)
+         .hasMessageContaining("current status");
 
         verify(commissionRepository, never()).save(any());
     }

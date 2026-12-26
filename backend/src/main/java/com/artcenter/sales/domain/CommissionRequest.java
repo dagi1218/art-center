@@ -32,6 +32,12 @@ public class CommissionRequest {
     @Column(nullable = false, length = 24)
     private CommissionStatus status;
 
+    @Column(name = "proposed_price_etb", precision = 14, scale = 2)
+    private BigDecimal proposedPriceEtb;
+
+    @Column(name = "progress_note", length = 1000)
+    private String progressNote;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -69,6 +75,23 @@ public class CommissionRequest {
         return new CommissionRequest(
                 id, buyerId, artistId, brief, budgetEtb, targetDate
         );
+    }
+
+    public void proposeTerms(BigDecimal proposedPriceEtb) {
+        this.proposedPriceEtb = proposedPriceEtb;
+        this.status = CommissionStatus.PROPOSED;
+    }
+
+    public void acceptTerms() {
+        this.status = CommissionStatus.AGREED;
+    }
+
+    public void updateProgress(String progressNote) {
+        this.progressNote = progressNote;
+        this.status = CommissionStatus.IN_PROGRESS;
+    }
+    public void cancel() {
+        this.status = CommissionStatus.CANCELLED;
     }
 
     @PrePersist
@@ -109,6 +132,14 @@ public class CommissionRequest {
 
     public CommissionStatus getStatus() {
         return status;
+    }
+
+    public BigDecimal getProposedPriceEtb() {
+        return proposedPriceEtb;
+    }
+
+    public String getProgressNote() {
+        return progressNote;
     }
 
     public Instant getCreatedAt() {
