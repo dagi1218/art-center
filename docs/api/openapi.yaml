@@ -1175,11 +1175,15 @@ paths:
   # ---------------------------------------------------------------------------
   /inquiries:
     post:
-      summary: Submit an artwork purchase inquiry (ART-42)
+      summary: Submit a general or artwork-specific inquiry (FR-COM-001)
       description: >
-        Requires `CookieAuth`. Opens or reuses a conversation with the artist.
-        [ART-118 Open Policy Flag]: Verify with team whether inquiries on `Reserved` artworks
-        remain permitted (with reservation warning badge) or blocked with 409 Conflict.
+        Allows an authenticated buyer to contact an eligible artist.
+        The buyer may submit a general inquiry or optionally reference
+        an artwork. The inquiry is recorded as a message in a conversation
+        between the intended participants. Submitting an inquiry does not
+        reserve, purchase, or create a transaction for the artwork.
+        ART-118: The policy for inquiries on Reserved artworks remains
+        unresolved and requires team confirmation.
       tags: [Sales]
       security:
         - CookieAuth: []
@@ -1202,7 +1206,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-
   /commissions:
     get:
       summary: List custom commissions involving the authenticated user (ART-43..45)
@@ -3405,20 +3408,25 @@ components:
           example: image/jpeg
         sizeBytes:
           type: integer
-
     ArtworkInquiryRequest:
       type: object
-      required: [artworkId, message]
+      required:
+        - artistId
+        - message
       properties:
+        artistId:
+          type: string
+          format: uuid
+          description: ID of the artist receiving the inquiry.
         artworkId:
           type: string
           format: uuid
+          description: Optional artwork reference. Omit for a general inquiry.
         message:
           type: string
           minLength: 5
           maxLength: 2000
-          example: Is this framed and available for pickup in Addis Ababa?
-
+          example: I would like to know more about your artwork.
     CreateCommissionRequest:
       type: object
       required: [artistId, brief, budgetEtb]
