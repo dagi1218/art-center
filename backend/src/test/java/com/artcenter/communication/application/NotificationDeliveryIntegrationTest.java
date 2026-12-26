@@ -2,6 +2,7 @@ package com.artcenter.communication.application;
 
 import com.artcenter.communication.api.NotificationPreferenceUpdate;
 import com.artcenter.communication.api.NotificationPreferencesRequest;
+import com.artcenter.common.exception.DomainException;
 import com.artcenter.communication.domain.Notification;
 import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.communication.domain.NotificationEmailAttempt;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
@@ -31,6 +33,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -180,21 +183,140 @@ class NotificationDeliveryIntegrationTest {
     }
 
     @Test
+    void persistsAllCategoriesPerAccountWithoutChangingOtherCategoriesOrAccounts() {
+        UserAccount firstUser = createUser("preferences-first", true);
+        UserAccount secondUser = createUser("preferences-second", true);
+
+        authenticateAs(firstUser);
+        List<NotificationPreferenceUpdate> allCategories = java.util.Arrays.stream(NotificationCategory.values())
+                .map(category -> new NotificationPreferenceUpdate(
+                        category,
+                        false,
+                        category == NotificationCategory.MESSAGES
+                ))
+                .toList();
+        var firstUserPreferences = preferencesService.updatePreferences(
+                new NotificationPreferencesRequest(allCategories)
+        );
+
+        assertThat(firstUserPreferences.categories())
+                .extracting(item -> item.category())
+                .containsExactly(NotificationCategory.values());
+        assertThat(firstUserPreferences.categories())
+                .allSatisfy(item -> {
+                    assertThat(item.inAppEnabled()).isEqualTo(item.essential());
+                    assertThat(item.emailEnabled()).isEqualTo(item.category() == NotificationCategory.MESSAGES);
+                });
+        assertThat(preferenceRepository.findAllByRecipientIdOrderByCategoryAsc(firstUser.getId()))
+                .hasSize(NotificationCategory.values().length);
+
+        authenticateAs(secondUser);
+        assertThat(preferencesService.getPreferences().categories())
+                .allSatisfy(item -> {
+                    assertThat(item.inAppEnabled()).isTrue();
+                    assertThat(item.emailEnabled()).isTrue();
+                });
+        preferencesService.updatePreferences(new NotificationPreferencesRequest(List.of(
+                new NotificationPreferenceUpdate(NotificationCategory.MESSAGES, true, false)
+        )));
+        assertThat(preferenceRepository.findAllByRecipientIdOrderByCategoryAsc(secondUser.getId()))
+                .hasSize(1);
+
+        authenticateAs(firstUser);
+        var unchangedFirstUserPreferences = preferencesService.getPreferences();
+        assertThat(unchangedFirstUserPreferences.categories())
+                .filteredOn(item -> item.category() == NotificationCategory.MESSAGES)
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.inAppEnabled()).isFalse();
+                    assertThat(item.emailEnabled()).isTrue();
+                });
+        assertThat(unchangedFirstUserPreferences.categories())
+                .filteredOn(item -> item.category() == NotificationCategory.TRANSACTIONS)
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.inAppEnabled()).isTrue();
+                    assertThat(item.emailEnabled()).isFalse();
+                });
+    }
+
+    @Test
+    void partialUpdatesLeaveUnrelatedCategoryPreferencesUnchanged() {
+        UserAccount recipient = createUser("partial-update", true);
+        authenticateAs(recipient);
+
+        preferencesService.updatePreferences(new NotificationPreferencesRequest(List.of(
+                new NotificationPreferenceUpdate(NotificationCategory.TRANSACTIONS, true, false)
+        )));
+        var afterSecondUpdate = preferencesService.updatePreferences(new NotificationPreferencesRequest(List.of(
+                new NotificationPreferenceUpdate(NotificationCategory.FOLLOWED_ACCOUNTS, false, true)
+        )));
+
+        assertThat(afterSecondUpdate.categories())
+                .filteredOn(item -> item.category() == NotificationCategory.TRANSACTIONS)
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.inAppEnabled()).isTrue();
+                    assertThat(item.emailEnabled()).isFalse();
+                });
+        assertThat(afterSecondUpdate.categories())
+                .filteredOn(item -> item.category() == NotificationCategory.FOLLOWED_ACCOUNTS)
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.inAppEnabled()).isFalse();
+                    assertThat(item.emailEnabled()).isTrue();
+                });
+        assertThat(afterSecondUpdate.categories())
+                .filteredOn(item -> item.category() == NotificationCategory.MESSAGES)
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.inAppEnabled()).isTrue();
+                    assertThat(item.emailEnabled()).isTrue();
+                });
+    }
+
+    @Test
+    void duplicateCategoryUpdatesAreRejectedWithoutPersistingPartialChanges() {
+        UserAccount recipient = createUser("duplicate-category", true);
+        authenticateAs(recipient);
+        NotificationPreferenceUpdate update =
+                new NotificationPreferenceUpdate(NotificationCategory.MESSAGES, false, false);
+
+        assertThatThrownBy(() -> preferencesService.updatePreferences(
+                new NotificationPreferencesRequest(List.of(update, update))
+        ))
+                .isInstanceOfSatisfying(DomainException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getCode()).isEqualTo("INVALID_NOTIFICATION_PREFERENCES");
+                });
+        assertThat(preferenceRepository.findAllByRecipientIdOrderByCategoryAsc(recipient.getId()))
+                .isEmpty();
+    }
+
+    @Test
     void essentialInAppDeliveryCannotBeDisabledAndOptionalInAppCategoriesAreHidden() {
         UserAccount recipient = createUser("channels", true);
         authenticateAs(recipient);
         var preferences = preferencesService.updatePreferences(new NotificationPreferencesRequest(List.of(
                 new NotificationPreferenceUpdate(NotificationCategory.MESSAGES, false, true),
+                new NotificationPreferenceUpdate(NotificationCategory.TRANSACTIONS, false, false),
+                new NotificationPreferenceUpdate(NotificationCategory.MODERATION, false, false),
                 new NotificationPreferenceUpdate(NotificationCategory.SECURITY, false, false)
         )));
 
+        assertThat(preferences.categories())
+                .filteredOn(item -> item.essential())
+                .hasSize(3)
+                .allSatisfy(item -> {
+                    assertThat(item.inAppEnabled()).isTrue();
+                    assertThat(item.emailEnabled()).isFalse();
+                });
         assertThat(preferences.categories())
                 .filteredOn(item -> item.category() == NotificationCategory.SECURITY)
                 .singleElement()
                 .satisfies(item -> {
                     assertThat(item.inAppEnabled()).isTrue();
                     assertThat(item.emailEnabled()).isFalse();
-                    assertThat(item.essential()).isTrue();
                 });
 
         Notification message = generate(recipient, NotificationCategory.MESSAGES);
