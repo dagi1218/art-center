@@ -1025,6 +1025,140 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /artworks/{artworkId}/submissions:
+    post:
+      summary: Submit published artwork to an auction or curated exhibition (ART-36)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateArtworkSubmissionRequest"
+      responses:
+        "201":
+          description: Submission record created with PENDING review status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkSubmission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /artworks/submissions/mine:
+    get:
+      summary: List the caller's artwork submissions and review statuses (ART-36)
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: The caller's submissions, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtworkSubmission"
+
+  /artworks/submissions/review:
+    get:
+      summary: List artwork submissions for review (ART-36)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED]
+      responses:
+        "200":
+          description: Matching artwork submissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtworkSubmission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artworks/submissions/{submissionId}/approve:
+    post:
+      summary: Approve an artwork submission (ART-36)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: submissionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArtworkSubmissionDecisionRequest"
+      responses:
+        "200":
+          description: Submission approved; portfolio publication remains unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkSubmission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /artworks/submissions/{submissionId}/reject:
+    post:
+      summary: Reject an artwork submission (ART-36)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: submissionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArtworkSubmissionDecisionRequest"
+      responses:
+        "200":
+          description: Submission rejected; portfolio publication remains unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkSubmission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /artworks/{artworkId}/archive:
     post:
       summary: Archive an artwork outside active commercial lock (ART-39)
@@ -3493,6 +3627,47 @@ components:
           type: integer
         totalPages:
           type: integer
+
+    CreateArtworkSubmissionRequest:
+      type: object
+      required: [type, targetReference, details]
+      properties:
+        type:
+          type: string
+          enum: [AUCTION, CURATED_EXHIBITION]
+        targetReference:
+          type: string
+          minLength: 1
+          maxLength: 160
+          format: uuid
+        details:
+          type: string
+          minLength: 1
+          maxLength: 2500
+
+    ArtworkSubmissionDecisionRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    ArtworkSubmission:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        artworkId: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        type: { type: string, enum: [AUCTION, CURATED_EXHIBITION] }
+        targetReference: { type: string }
+        details: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+        reviewerId: { type: string, format: uuid, nullable: true }
+        decisionNote: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time, nullable: true }
 
     DiscoverySearchPage:
       type: object
