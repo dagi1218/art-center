@@ -28,6 +28,15 @@ public class CommissionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @GetMapping("/{commissionId}")
+    public ResponseEntity<CommissionDetailResponse> getCommissionDetails(
+            @PathVariable UUID commissionId
+    ) {
+        return ResponseEntity.ok(
+                commissionService.getCommissionDetails(commissionId)
+        );
+    }
+
     @PatchMapping("/{commissionId}")
     public ResponseEntity<CommissionResponse> updateCommission(
             @PathVariable UUID commissionId,

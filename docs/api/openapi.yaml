@@ -1248,7 +1248,8 @@ paths:
 
   /commissions/{commissionId}:
     get:
-      summary: Retrieve commission details and milestones (ART-45)
+      summary: Retrieve commission details and progress history (FR-COM-005)
+      description: Only the buyer and assigned artist may retrieve commission details and chronological history.
       tags: [Sales]
       security:
         - CookieAuth: []
@@ -1256,18 +1257,25 @@ paths:
         - $ref: "#/components/parameters/CommissionId"
       responses:
         "200":
-          description: Commission details
+          description: Commission details and progress history
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CommissionResponse"
+                $ref: "#/components/schemas/CommissionDetailResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     patch:
-      summary: Propose terms, accept agreement, update milestone progress, or cancel (ART-44, ART-45)
+      summary: Update commission terms, progress, cancellation, or completion (FR-COM-005)
       description: >
+        Supports artist term proposals and progress updates, buyer acceptance,
+        mutual cancellation requests and decisions, and two-step completion.
+        Cancellation is final only after the other participant accepts.
+        Completion requires artist submission followed by buyer confirmation.
+        This workflow records commission progress only; it does not process payments.
         [ART-118 Open Policy Flag]: Record team rule for unresolved commissions if either
         participant's account/artist role is later suspended.
       tags: [Sales]
@@ -1294,9 +1302,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-
   /artworks/{artworkId}/reserve:
     post:
       summary: Reserve artwork exclusively under PostgreSQL PESSIMISTIC_WRITE lock (ART-46, FR-OPS-004)
@@ -3544,17 +3553,28 @@ components:
       properties:
         action:
           type: string
-          enum: [PROPOSE_TERMS, ACCEPT, UPDATE_PROGRESS, CANCEL]
+          enum:
+            - PROPOSE_TERMS
+            - ACCEPT
+            - UPDATE_PROGRESS
+            - REQUEST_CANCELLATION
+            - ACCEPT_CANCELLATION
+            - REJECT_CANCELLATION
+            - MARK_COMPLETED
+            - CONFIRM_COMPLETION
         proposedPriceEtb:
           type: number
           minimum: 100
         progressNote:
           type: string
           maxLength: 1000
+        cancellationReason:
+          type: string
+          maxLength: 1000
 
     CommissionResponse:
       type: object
-      required: [id, buyerId, artistId, status, budgetEtb, updatedAt]
+      required: [id, buyerId, artistId, brief, budgetEtb, status, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -3565,17 +3585,70 @@ components:
         artistId:
           type: string
           format: uuid
-        status:
+        brief:
           type: string
-          enum: [REQUESTED, PROPOSED, AGREED, IN_PROGRESS, COMPLETED, CANCELLED]
         budgetEtb:
           type: number
+        targetDate:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: string
+          enum:
+            - REQUESTED
+            - PROPOSED
+            - AGREED
+            - IN_PROGRESS
+            - CANCELLATION_REQUESTED
+            - AWAITING_BUYER_CONFIRMATION
+            - COMPLETED
+            - CANCELLED
         proposedPriceEtb:
           type: number
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
         updatedAt:
           type: string
           format: date-time
 
+    CommissionDetailResponse:
+      type: object
+      required: [commission, history]
+      properties:
+        commission:
+          $ref: "#/components/schemas/CommissionResponse"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommissionHistoryResponse"
+
+    CommissionHistoryResponse:
+      type: object
+      required: [id, actorId, eventType, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        actorId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+        previousStatus:
+          type: string
+          nullable: true
+        newStatus:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
     CommissionPage:
       type: object
       required: [items, page, size, totalElements, totalPages]

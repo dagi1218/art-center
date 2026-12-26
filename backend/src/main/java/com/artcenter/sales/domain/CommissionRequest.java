@@ -29,7 +29,7 @@ public class CommissionRequest {
     private LocalDate targetDate;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 24)
+    @Column(nullable = false, length = 40)
     private CommissionStatus status;
 
     @Column(name = "proposed_price_etb", precision = 14, scale = 2)
@@ -37,6 +37,16 @@ public class CommissionRequest {
 
     @Column(name = "progress_note", length = 1000)
     private String progressNote;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "previous_status", length = 40)
+    private CommissionStatus previousStatus;
+
+    @Column(name = "cancellation_requested_by")
+    private UUID cancellationRequestedBy;
+
+    @Column(name = "cancellation_reason", length = 1000)
+    private String cancellationReason;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -90,8 +100,88 @@ public class CommissionRequest {
         this.progressNote = progressNote;
         this.status = CommissionStatus.IN_PROGRESS;
     }
-    public void cancel() {
+
+    public void requestCancellation(UUID requesterId, String reason) {
+        if (status != CommissionStatus.AGREED
+                && status != CommissionStatus.IN_PROGRESS) {
+            throw new IllegalStateException(
+                    "Cancellation can only be requested for an active commission."
+            );
+        }
+
+        if (!buyerId.equals(requesterId) && !artistId.equals(requesterId)) {
+            throw new IllegalArgumentException(
+                    "Only a commission participant can request cancellation."
+            );
+        }
+
+        this.previousStatus = this.status;
+        this.cancellationRequestedBy = requesterId;
+        this.cancellationReason = reason;
+        this.status = CommissionStatus.CANCELLATION_REQUESTED;
+    }
+
+    public void acceptCancellation(UUID responderId) {
+        requireCancellationResponder(responderId);
         this.status = CommissionStatus.CANCELLED;
+        this.previousStatus = null;
+    }
+
+    public void rejectCancellation(UUID responderId) {
+        requireCancellationResponder(responderId);
+
+        if (previousStatus == null) {
+            throw new IllegalStateException(
+                    "The previous commission status is missing."
+            );
+        }
+
+        this.status = previousStatus;
+        this.previousStatus = null;
+        this.cancellationRequestedBy = null;
+        this.cancellationReason = null;
+    }
+
+    public void markAwaitingBuyerConfirmation() {
+        if (status != CommissionStatus.AGREED
+                && status != CommissionStatus.IN_PROGRESS) {
+            throw new IllegalStateException(
+                    "Only an active commission can be marked as finished."
+            );
+        }
+
+        this.status = CommissionStatus.AWAITING_BUYER_CONFIRMATION;
+    }
+
+    public void confirmCompletion() {
+        if (status != CommissionStatus.AWAITING_BUYER_CONFIRMATION) {
+            throw new IllegalStateException(
+                    "The commission is not awaiting buyer confirmation."
+            );
+        }
+
+        this.status = CommissionStatus.COMPLETED;
+    }
+
+    private void requireCancellationResponder(UUID responderId) {
+        if (status != CommissionStatus.CANCELLATION_REQUESTED) {
+            throw new IllegalStateException(
+                    "There is no pending cancellation request."
+            );
+        }
+
+        if (cancellationRequestedBy == null
+                || cancellationRequestedBy.equals(responderId)) {
+            throw new IllegalArgumentException(
+                    "Only the other participant can respond to cancellation."
+            );
+        }
+
+        if (!buyerId.equals(responderId) && !artistId.equals(responderId)) {
+            throw new IllegalArgumentException(
+                    "Only a commission participant can respond."
+            );
+        }
     }
 
     @PrePersist
@@ -106,47 +196,18 @@ public class CommissionRequest {
         updatedAt = Instant.now();
     }
 
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getBuyerId() {
-        return buyerId;
-    }
-
-    public UUID getArtistId() {
-        return artistId;
-    }
-
-    public String getBrief() {
-        return brief;
-    }
-
-    public BigDecimal getBudgetEtb() {
-        return budgetEtb;
-    }
-
-    public LocalDate getTargetDate() {
-        return targetDate;
-    }
-
-    public CommissionStatus getStatus() {
-        return status;
-    }
-
-    public BigDecimal getProposedPriceEtb() {
-        return proposedPriceEtb;
-    }
-
-    public String getProgressNote() {
-        return progressNote;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public Instant getUpdatedAt() {
-        return updatedAt;
-    }
+    public UUID getId() { return id; }
+    public UUID getBuyerId() { return buyerId; }
+    public UUID getArtistId() { return artistId; }
+    public String getBrief() { return brief; }
+    public BigDecimal getBudgetEtb() { return budgetEtb; }
+    public LocalDate getTargetDate() { return targetDate; }
+    public CommissionStatus getStatus() { return status; }
+    public BigDecimal getProposedPriceEtb() { return proposedPriceEtb; }
+    public String getProgressNote() { return progressNote; }
+    public CommissionStatus getPreviousStatus() { return previousStatus; }
+    public UUID getCancellationRequestedBy() { return cancellationRequestedBy; }
+    public String getCancellationReason() { return cancellationReason; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }

@@ -5,6 +5,8 @@ public enum CommissionStatus {
     PROPOSED,
     AGREED,
     IN_PROGRESS,
+    CANCELLATION_REQUESTED,
+    AWAITING_BUYER_CONFIRMATION,
     COMPLETED,
     CANCELLED
 }

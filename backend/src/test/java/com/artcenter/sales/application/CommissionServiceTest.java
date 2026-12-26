@@ -9,6 +9,10 @@ import com.artcenter.identity.domain.ArtistProfile;
 import com.artcenter.identity.domain.UserRole;
 import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
 import com.artcenter.identity.infrastructure.ArtistProfileRepository;
+import com.artcenter.admin.application.AuditTrailPort;
+import com.artcenter.communication.application.PlatformNotificationEvent;
+import com.artcenter.sales.infrastructure.CommissionHistoryRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import com.artcenter.identity.infrastructure.UserRoleRepository;
 import com.artcenter.sales.api.CommissionResponse;
 import com.artcenter.sales.api.CreateCommissionRequest;
@@ -38,6 +42,15 @@ class CommissionServiceTest {
 
     @Mock
     private CommissionRequestRepository commissionRepository;
+
+    @Mock
+    private CommissionHistoryRepository historyRepository;
+
+    @Mock
+    private AuditTrailPort auditTrailPort;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private CurrentUserPort currentUserPort;
@@ -263,7 +276,7 @@ class CommissionServiceTest {
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
                 UpdateCommissionRequest.Action.PROPOSE_TERMS,
-                new BigDecimal("4500.00"), null
+                new BigDecimal("4500.00"), null, null
         );
 
         CommissionResponse response =
@@ -286,7 +299,7 @@ class CommissionServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
-                UpdateCommissionRequest.Action.ACCEPT, null, null
+                UpdateCommissionRequest.Action.ACCEPT, null, null, null
         );
 
         CommissionResponse response =
@@ -310,7 +323,7 @@ class CommissionServiceTest {
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
                 UpdateCommissionRequest.Action.UPDATE_PROGRESS,
-                null, "Initial sketch completed."
+                null, "Initial sketch completed.", null
         );
 
         CommissionResponse response =
@@ -324,6 +337,8 @@ class CommissionServiceTest {
     @Test
     void updateCommission_buyerShouldNotProposeTerms() {
         CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        commission.acceptTerms();
         UUID commissionId = commission.getId();
 
         givenCurrentUser(buyerId);
@@ -332,7 +347,7 @@ class CommissionServiceTest {
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
                 UpdateCommissionRequest.Action.PROPOSE_TERMS,
-                new BigDecimal("4500.00"), null
+                new BigDecimal("4500.00"), null, null
         );
 
         assertThatThrownBy(
@@ -346,6 +361,8 @@ class CommissionServiceTest {
     @Test
     void updateCommission_shouldRejectInvalidStatusTransition() {
         CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        commission.acceptTerms();
         UUID commissionId = commission.getId();
 
         givenCurrentUser(buyerId);
@@ -353,7 +370,7 @@ class CommissionServiceTest {
                 .thenReturn(Optional.of(commission));
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
-                UpdateCommissionRequest.Action.ACCEPT, null, null
+                UpdateCommissionRequest.Action.ACCEPT, null, null, null
         );
 
         assertThatThrownBy(
@@ -367,6 +384,8 @@ class CommissionServiceTest {
     @Test
     void updateCommission_participantShouldCancelCommission() {
         CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        commission.acceptTerms();
         UUID commissionId = commission.getId();
 
         givenCurrentUser(buyerId);
@@ -376,13 +395,13 @@ class CommissionServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
-                UpdateCommissionRequest.Action.CANCEL, null, null
+                UpdateCommissionRequest.Action.REQUEST_CANCELLATION, null, null, "Changed plans"
         );
 
         CommissionResponse response =
                 commissionService.updateCommission(commissionId, update);
 
-        assertThat(response.status()).isEqualTo(CommissionStatus.CANCELLED);
+        assertThat(response.status()).isEqualTo(CommissionStatus.CANCELLATION_REQUESTED);
     }
 
     @Test
@@ -394,7 +413,7 @@ class CommissionServiceTest {
                 .thenReturn(Optional.empty());
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
-                UpdateCommissionRequest.Action.CANCEL, null, null
+                UpdateCommissionRequest.Action.REQUEST_CANCELLATION, null, null, "Changed plans"
         );
 
         assertThatThrownBy(
@@ -416,7 +435,7 @@ class CommissionServiceTest {
                 .thenReturn(Optional.of(commission));
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
-                UpdateCommissionRequest.Action.CANCEL, null, null
+                UpdateCommissionRequest.Action.REQUEST_CANCELLATION, null, null, "Changed plans"
         );
 
         assertThatThrownBy(
@@ -439,7 +458,7 @@ class CommissionServiceTest {
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
                 UpdateCommissionRequest.Action.PROPOSE_TERMS,
-                new BigDecimal("99.00"), null
+                new BigDecimal("99.00"), null, null
         );
 
         assertThatThrownBy(
@@ -453,7 +472,9 @@ class CommissionServiceTest {
     @Test
     void updateCommission_shouldRejectRepeatedCancellation() {
         CommissionRequest commission = createTestCommission();
-        commission.cancel();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        commission.acceptTerms();
+        commission.requestCancellation(buyerId, "Already requested");
 
         UUID commissionId = commission.getId();
         givenCurrentUser(buyerId);
@@ -462,7 +483,7 @@ class CommissionServiceTest {
                 .thenReturn(Optional.of(commission));
 
         UpdateCommissionRequest update = new UpdateCommissionRequest(
-                UpdateCommissionRequest.Action.CANCEL, null, null
+                UpdateCommissionRequest.Action.REQUEST_CANCELLATION, null, null, "Changed plans"
         );
 
         assertThatThrownBy(
@@ -471,5 +492,160 @@ class CommissionServiceTest {
          .hasMessageContaining("current status");
 
         verify(commissionRepository, never()).save(any());
+    }
+
+    @Test
+    void cancellationShouldRequireOtherParticipantApproval() {
+        CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        commission.acceptTerms();
+
+        UUID commissionId = commission.getId();
+
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        givenCurrentUser(buyerId);
+
+        UpdateCommissionRequest requestCancellation =
+                new UpdateCommissionRequest(
+                        UpdateCommissionRequest.Action.REQUEST_CANCELLATION,
+                        null, null, "Changed plans"
+                );
+
+        CommissionResponse requested = commissionService.updateCommission(
+                commissionId, requestCancellation
+        );
+
+        assertThat(requested.status())
+                .isEqualTo(CommissionStatus.CANCELLATION_REQUESTED);
+        assertThat(commission.getCancellationRequestedBy()).isEqualTo(buyerId);
+
+        givenCurrentUser(artistId);
+
+        UpdateCommissionRequest acceptCancellation =
+                new UpdateCommissionRequest(
+                        UpdateCommissionRequest.Action.ACCEPT_CANCELLATION,
+                        null, null, null
+                );
+
+        CommissionResponse accepted = commissionService.updateCommission(
+                commissionId, acceptCancellation
+        );
+
+        assertThat(accepted.status()).isEqualTo(CommissionStatus.CANCELLED);
+    }
+
+    @Test
+    void rejectedCancellationShouldRestorePreviousStatus() {
+        CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        commission.acceptTerms();
+
+        UUID commissionId = commission.getId();
+
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        givenCurrentUser(buyerId);
+
+        commissionService.updateCommission(
+                commissionId,
+                new UpdateCommissionRequest(
+                        UpdateCommissionRequest.Action.REQUEST_CANCELLATION,
+                        null, null, "Changed plans"
+                )
+        );
+
+        givenCurrentUser(artistId);
+
+        CommissionResponse rejected = commissionService.updateCommission(
+                commissionId,
+                new UpdateCommissionRequest(
+                        UpdateCommissionRequest.Action.REJECT_CANCELLATION,
+                        null, null, null
+                )
+        );
+
+        assertThat(rejected.status()).isEqualTo(CommissionStatus.AGREED);
+        assertThat(commission.getPreviousStatus()).isNull();
+        assertThat(commission.getCancellationRequestedBy()).isNull();
+        assertThat(commission.getCancellationReason()).isNull();
+    }
+
+    @Test
+    void artistAndBuyerShouldCompleteCommissionInTwoSteps() {
+        CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        commission.acceptTerms();
+
+        UUID commissionId = commission.getId();
+
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        givenCurrentUser(artistId);
+
+        CommissionResponse submitted = commissionService.updateCommission(
+                commissionId,
+                new UpdateCommissionRequest(
+                        UpdateCommissionRequest.Action.MARK_COMPLETED,
+                        null, null, null
+                )
+        );
+
+        assertThat(submitted.status())
+                .isEqualTo(CommissionStatus.AWAITING_BUYER_CONFIRMATION);
+
+        givenCurrentUser(buyerId);
+
+        CommissionResponse confirmed = commissionService.updateCommission(
+                commissionId,
+                new UpdateCommissionRequest(
+                        UpdateCommissionRequest.Action.CONFIRM_COMPLETION,
+                        null, null, null
+                )
+        );
+
+        assertThat(confirmed.status()).isEqualTo(CommissionStatus.COMPLETED);
+    }
+
+    @Test
+    void commissionDetailsShouldReturnHistoryForParticipant() {
+        CommissionRequest commission = createTestCommission();
+        UUID commissionId = commission.getId();
+
+        givenCurrentUser(buyerId);
+
+        when(commissionRepository.findById(commissionId))
+                .thenReturn(Optional.of(commission));
+
+        com.artcenter.sales.domain.CommissionHistory history =
+                new com.artcenter.sales.domain.CommissionHistory(
+                        UUID.randomUUID(),
+                        commissionId,
+                        buyerId,
+                        "CREATED",
+                        null,
+                        "REQUESTED",
+                        "Commission created."
+                );
+
+        when(historyRepository
+                .findAllByCommissionIdOrderByCreatedAtAscIdAsc(commissionId))
+                .thenReturn(java.util.List.of(history));
+
+        var detail = commissionService.getCommissionDetails(commissionId);
+
+        assertThat(detail.commission().id()).isEqualTo(commissionId);
+        assertThat(detail.history()).hasSize(1);
+        assertThat(detail.history().get(0).eventType()).isEqualTo("CREATED");
+        assertThat(detail.history().get(0).actorId()).isEqualTo(buyerId);
     }
 }
