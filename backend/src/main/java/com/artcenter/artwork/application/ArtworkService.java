@@ -9,6 +9,8 @@ import com.artcenter.identity.application.ArtistDisplayNamePort;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,6 +88,11 @@ public class ArtworkService {
         );
 
         return ArtworkResponse.from(artworkRepository.save(draft));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PublicArtworkSearchResult> searchPublic(String query, Pageable pageable) {
+        return artworkRepository.searchPublic(query, pageable).map(PublicArtworkSearchResult::from);
     }
 
     private String resolveArtistName(AuthenticatedUserSummary user) {
