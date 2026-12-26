@@ -1061,6 +1061,91 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /artworks/{artworkId}/authenticity-declaration:
+    put:
+      summary: Add or update an artist-provided authenticity declaration (ART-40)
+      description: The declaration is explicitly not an independent authenticity verification.
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthenticityDeclarationRequest"
+      responses:
+        "200":
+          description: Artist-provided declaration saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /artworks/{artworkId}/status-history:
+    get:
+      summary: View status changes for an owned artwork (ART-40)
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      responses:
+        "200":
+          description: Chronological artwork status history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtworkStatusHistory"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artworks/{artworkId}/sale-availability:
+    put:
+      summary: Change sale availability independently from portfolio and auction status (ART-40)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [AVAILABLE, RESERVED, SOLD]
+                reason: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Sale availability changed and added to artwork status history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /artworks/{artworkId}/media:
     post:
       summary: Upload validated image/media file via MediaStoragePort (ART-37, ART-105)
@@ -3463,12 +3548,54 @@ components:
               enum: [PUBLIC, UNLISTED, PRIVATE]
             authenticityConfirmed:
               type: boolean
+            authenticityDeclaration:
+              type: string
+              description: Artist-provided text; not independently verified.
+            authenticityDeclarationSource:
+              type: string
+              enum: [ARTIST_PROVIDED_NOT_INDEPENDENTLY_VERIFIED]
+            authenticityEvidenceUrl:
+              type: string
+              maxLength: 500
+            portfolioVisibility:
+              type: string
+              enum: [PUBLIC, UNLISTED, PRIVATE]
+            saleAvailabilityStatus:
+              type: string
+              description: Commercial availability; independent from portfolio and auction states.
+            auctionParticipationStatus:
+              type: string
+              enum: [NOT_SUBMITTED, PENDING_REVIEW, APPROVED, REJECTED, SCHEDULED, ACTIVE, CLOSED, CANCELLED]
             createdAt:
               type: string
               format: date-time
             updatedAt:
               type: string
               format: date-time
+
+    AuthenticityDeclarationRequest:
+      type: object
+      required: [declaration]
+      properties:
+        declaration:
+          type: string
+          minLength: 1
+          maxLength: 2500
+        evidenceUrl:
+          type: string
+          maxLength: 500
+
+    ArtworkStatusHistory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        artworkId: { type: string, format: uuid }
+        dimension: { type: string }
+        previousValue: { type: string, nullable: true }
+        newValue: { type: string }
+        actorId: { type: string, format: uuid }
+        reason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
             creationDate:
               type: string
               format: date
