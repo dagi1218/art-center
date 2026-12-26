@@ -11,4 +11,6 @@ public interface UserLookupPort {
     boolean existsById(UUID userId);
 
     Optional<UUID> findUserIdByEmail(String email);
+
+    Optional<NotificationRecipient> findNotificationRecipient(UUID userId);
 }

@@ -2370,7 +2370,7 @@ paths:
 
   /notifications/preferences:
     get:
-      summary: View channel notification preferences (in-app vs email, ART-94)
+      summary: View per-category notification channel preferences (ART-94)
       tags: [Communication]
       security:
         - CookieAuth: []
@@ -2381,8 +2381,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NotificationPreferences"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     patch:
-      summary: Update notification preferences (critical security/auction notices stay enabled, ART-94)
+      summary: Update per-category in-app and email preferences (essential in-app notices stay enabled, ART-94)
       tags: [Communication]
       security:
         - CookieAuth: []
@@ -2391,7 +2393,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NotificationPreferences"
+              $ref: "#/components/schemas/NotificationPreferencesRequest"
       responses:
         "200":
           description: Preferences saved
@@ -2399,6 +2401,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NotificationPreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   # ---------------------------------------------------------------------------
   # PLATFORM ADMINISTRATION & PRIVACY (com.artcenter.admin — Owners: Dagimawi, Biruktawit, Obssa)
@@ -4056,12 +4062,47 @@ components:
 
     NotificationPreferences:
       type: object
+      required: [categories]
       properties:
-        emailOnInquiry:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationPreference"
+
+    NotificationPreferencesRequest:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/NotificationPreferenceUpdate"
+
+    NotificationPreference:
+      type: object
+      required: [category, inAppEnabled, emailEnabled, essential]
+      properties:
+        category:
+          type: string
+          enum: [MESSAGES, TRANSACTIONS, AUCTIONS, EXHIBITIONS, FOLLOWED_ACCOUNTS, MODERATION, SECURITY]
+        inAppEnabled:
           type: boolean
-        emailOnOutbid:
+        emailEnabled:
           type: boolean
-        emailOnExhibitionUpdates:
+        essential:
+          type: boolean
+
+    NotificationPreferenceUpdate:
+      type: object
+      required: [category, inAppEnabled, emailEnabled]
+      properties:
+        category:
+          type: string
+          enum: [MESSAGES, TRANSACTIONS, AUCTIONS, EXHIBITIONS, FOLLOWED_ACCOUNTS, MODERATION, SECURITY]
+        inAppEnabled:
+          type: boolean
+        emailEnabled:
           type: boolean
 
     AdminDecisionRequest:
