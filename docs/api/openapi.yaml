@@ -2670,6 +2670,138 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /artworks/{artworkId}/sensitive-changes:
+    post:
+      summary: Request review of a primary image, ownership, provenance or authenticity change (ART-38)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SensitiveArtworkChangeRequest"
+      responses:
+        "201":
+          description: Pending change request; current artwork values remain unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensitiveArtworkChange"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /artworks/sensitive-changes/mine:
+    get:
+      summary: List the caller's sensitive artwork change requests (ART-38)
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: The caller's requests and their review decisions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensitiveArtworkChange"
+
+  /artworks/sensitive-changes/review:
+    get:
+      summary: List sensitive artwork changes for review (ART-38)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED]
+      responses:
+        "200":
+          description: Matching change requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensitiveArtworkChange"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artworks/sensitive-changes/{changeId}/approve:
+    post:
+      summary: Approve a sensitive artwork change (ART-38)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: changeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SensitiveArtworkDecisionRequest"
+      responses:
+        "200":
+          description: Change approved and applied to the artwork
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensitiveArtworkChange"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /artworks/sensitive-changes/{changeId}/reject:
+    post:
+      summary: Reject a sensitive artwork change (ART-38)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: changeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SensitiveArtworkDecisionRequest"
+      responses:
+        "200":
+          description: Change rejected; current artwork values remain unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensitiveArtworkChange"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /privacy/export:
     post:
       summary: Request personal data export bundle (ART-97)
@@ -3595,6 +3727,46 @@ components:
           minLength: 5
           maxLength: 2000
           example: I would like to know more about your artwork.
+    SensitiveArtworkChangeRequest:
+      type: object
+      required: [changeType, requestedValue, evidenceReference]
+      properties:
+        changeType:
+          type: string
+          enum: [PRIMARY_IMAGE, OWNERSHIP, PROVENANCE, AUTHENTICITY]
+        requestedValue:
+          type: string
+          minLength: 1
+          maxLength: 2500
+        evidenceReference:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    SensitiveArtworkDecisionRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    SensitiveArtworkChange:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        artworkId: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        changeType: { type: string, enum: [PRIMARY_IMAGE, OWNERSHIP, PROVENANCE, AUTHENTICITY] }
+        requestedValue: { type: string }
+        evidenceReference: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+        reviewerId: { type: string, format: uuid, nullable: true }
+        decisionNote: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time, nullable: true }
+
     CreateCommissionRequest:
       type: object
       required: [artistId, brief, budgetEtb]
