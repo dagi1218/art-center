@@ -8,6 +8,8 @@ import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
+import com.artcenter.artwork.domain.AuctionParticipationStatus;
+import com.artcenter.artwork.application.ArtworkStatusService;
 import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.application.CurrentUserPort;
@@ -28,17 +30,20 @@ public class AuctionService {
     private final ArtworkRepository artworkRepository;
     private final CurrentUserPort currentUserPort;
     private final AuctionPricingValidator pricingValidator;
+    private final ArtworkStatusService artworkStatusService;
 
     public AuctionService(
             AuctionRepository auctionRepository,
             ArtworkRepository artworkRepository,
             CurrentUserPort currentUserPort,
-            AuctionPricingValidator pricingValidator
+            AuctionPricingValidator pricingValidator,
+            ArtworkStatusService artworkStatusService
     ) {
         this.auctionRepository = auctionRepository;
         this.artworkRepository = artworkRepository;
         this.currentUserPort = currentUserPort;
         this.pricingValidator = pricingValidator;
+        this.artworkStatusService = artworkStatusService;
     }
 
     public AuctionResponse createAuction(CreateAuctionRequest request) {
@@ -97,6 +102,8 @@ public class AuctionService {
 
         // 9. Persist and return the created auction.
         Auction savedAuction = auctionRepository.save(auction);
+        artworkStatusService.transitionAuctionParticipation(artwork.getId(), AuctionParticipationStatus.PENDING_REVIEW,
+                "Auction listing submitted for review.");
 
         return AuctionResponse.from(savedAuction);
     }
@@ -191,6 +198,8 @@ public class AuctionService {
                 ));
 
         auction.approve();
+        artworkStatusService.transitionAuctionParticipation(auction.getArtworkId(), AuctionParticipationStatus.APPROVED,
+                "Auction listing approved.");
 
         auctionRepository.save(auction);
 
@@ -210,6 +219,8 @@ public class AuctionService {
                 ));
 
         auction.reject();
+        artworkStatusService.transitionAuctionParticipation(auction.getArtworkId(), AuctionParticipationStatus.REJECTED,
+                "Auction listing rejected.");
 
         auctionRepository.save(auction);
 
