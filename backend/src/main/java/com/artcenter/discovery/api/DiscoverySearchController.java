@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
+
 @RestController
 @RequestMapping("/api/v1/discovery/search")
 @Tag(name = "Discovery", description = "Public catalog, artist, and institution search")
@@ -27,9 +29,32 @@ public class DiscoverySearchController {
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "type", defaultValue = "ALL") String type,
             @RequestParam(name = "page", defaultValue = "0") String page,
-            @RequestParam(name = "size", defaultValue = "20") String size
+            @RequestParam(name = "size", defaultValue = "20") String size,
+            @RequestParam(name = "medium", required = false) String medium,
+            @RequestParam(name = "category", required = false) String category,
+            @RequestParam(name = "minPriceEtb", required = false) BigDecimal minPriceEtb,
+            @RequestParam(name = "maxPriceEtb", required = false) BigDecimal maxPriceEtb,
+            @RequestParam(name = "availability", required = false) String availability,
+            @RequestParam(name = "location", required = false) String location,
+            @RequestParam(name = "institutionType", required = false) String institutionType,
+            @RequestParam(name = "sort", required = false) String sort
     ) {
-        return searchService.search(query, type, parsePaginationValue(page), parsePaginationValue(size));
+        return searchService.search(
+                query,
+                new DiscoverySearchQuery(
+                        type,
+                        medium,
+                        category,
+                        minPriceEtb,
+                        maxPriceEtb,
+                        availability,
+                        location,
+                        institutionType,
+                        sort
+                ),
+                parsePaginationValue(page),
+                parsePaginationValue(size)
+        );
     }
 
     private int parsePaginationValue(String rawValue) {

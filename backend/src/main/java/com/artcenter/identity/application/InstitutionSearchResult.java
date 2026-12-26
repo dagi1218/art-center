@@ -12,6 +12,7 @@ public record InstitutionSearchResult(
         String location,
         String description,
         String verificationStatus,
+        Instant createdAt,
         Instant updatedAt
 ) {
     public static InstitutionSearchResult from(Institution institution) {
@@ -22,6 +23,7 @@ public record InstitutionSearchResult(
                 institution.getLocation(),
                 institution.getDescription(),
                 institution.getVerificationStatus().name(),
+                institution.getCreatedAt(),
                 institution.getUpdatedAt()
         );
     }
