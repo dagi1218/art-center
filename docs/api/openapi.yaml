@@ -2293,9 +2293,9 @@ paths:
   # ---------------------------------------------------------------------------
   /reviews:
     post:
-      summary: Submit review after confirmed direct sale or custom commission (ART-80, ART-117)
+      summary: Submit a review of the other participant after mutual transaction completion (ART-9, FR-REV-001)
       description: >
-        Requires completed transaction (`SOLD` / mutual confirmation).
+        Only the buyer or artist in a `COMPLETED` transaction may submit one review of the other participant. Each participant may submit at most one review per transaction. Written feedback is optional.
         [ART-118 Open Policy Flag]: Confirm anonymization label ("Deleted User") if reviewer later deletes account.
       tags: [Trust]
       security:
@@ -2319,10 +2319,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /artists/{artistId}/reviews:
     get:
-      summary: List published transaction & commission reviews for an artist (ART-81)
+      summary: List reviews received by an artist (ART-9)
       tags: [Trust]
       parameters:
         - $ref: "#/components/parameters/ArtistId"
@@ -4803,7 +4807,7 @@ components:
 
     CreateReviewRequest:
       type: object
-      required: [transactionId, rating, comment]
+      required: [transactionId, rating]
       properties:
         transactionId:
           type: string
@@ -4815,14 +4819,22 @@ components:
           example: 5
         comment:
           type: string
-          minLength: 5
           maxLength: 1000
 
     ReviewResponse:
       type: object
-      required: [id, authorDisplayName, rating, comment, createdAt]
+      required: [id, transactionId, reviewerId, revieweeId, authorDisplayName, rating, createdAt]
       properties:
         id:
+          type: string
+          format: uuid
+        transactionId:
+          type: string
+          format: uuid
+        reviewerId:
+          type: string
+          format: uuid
+        revieweeId:
           type: string
           format: uuid
         authorDisplayName:
