@@ -95,4 +95,26 @@ class CommissionControllerTest {
                                 """.formatted(UUID.randomUUID())))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @WithMockUser(roles = "BUYER")
+    void buyerCanListOwnCommissions() throws Exception {
+        UUID commissionId = UUID.randomUUID();
+        when(commissionService.listMyCommissions()).thenReturn(java.util.List.of(new CommissionResponse(
+                commissionId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Custom sculpture commission.",
+                new BigDecimal("25000.00"),
+                LocalDate.now().plusDays(45),
+                CommissionStatus.REQUESTED,
+                null,
+                Instant.now(),
+                Instant.now()
+        )));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/commissions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(commissionId.toString()));
+    }
 }
