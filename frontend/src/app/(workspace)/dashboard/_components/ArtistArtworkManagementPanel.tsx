@@ -40,8 +40,26 @@ export function ArtistArtworkManagementPanel() {
   }, []);
 
   useEffect(() => {
-    refresh().catch((reason: unknown) => setError(messageOf(reason)));
-  }, [refresh]);
+    let active = true;
+    Promise.all([
+      apiFetch<ArtistArtwork[]>("/api/v1/artworks/mine"),
+      apiFetch<ArtworkSubmission[]>("/api/v1/artworks/submissions/mine"),
+      apiFetch<SensitiveArtworkChange[]>("/api/v1/artworks/sensitive-changes/mine"),
+    ])
+      .then(([owned, mine, sensitive]) => {
+        if (!active) return;
+        setArtworks(owned);
+        setSubmissions(mine);
+        setChanges(sensitive);
+      })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        setError(messageOf(reason));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function perform(action: () => Promise<unknown>, success: string) {
     setBusy(true);
