@@ -71,6 +71,9 @@ class ReportServiceTest {
     @Mock
     private ModerationEnforcementRepository enforcementRepository;
 
+    @Mock
+    private TransactionReviewService transactionReviewService;
+
     @InjectMocks
     private ReportService reportService;
 
@@ -464,6 +467,23 @@ class ReportServiceTest {
         verify(reportRepository, never()).save(any(Report.class));
 
         assertThat(report.getStatus()).isEqualTo(ReportStatus.UNDER_REVIEW);
+    }
+
+    @Test
+    void adminShouldHideReviewWhenResolvingReviewReport() {
+        UUID reviewId=UUID.randomUUID();
+        Report report=createReport(ReportTargetType.REVIEW,reviewId);
+        report.markUnderReview();
+        when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
+        when(reportRepository.findByIdForUpdate(report.getId())).thenReturn(Optional.of(report));
+        when(reportRepository.save(any(Report.class))).thenAnswer(invocation->invocation.getArgument(0));
+
+        Report resolved=reportService.resolveReport(report.getId(),ModerationAction.HIDE_REVIEW,"Review violates policy.");
+
+        verify(transactionReviewService).hide(reviewId,reporterId,"Review violates policy.");
+        verify(enforcementRepository).save(argThat(enforcement->enforcement.getAction().equals("HIDE_REVIEW")
+                && enforcement.getTargetType().equals("REVIEW")&&enforcement.getTargetId().equals(reviewId)));
+        assertThat(resolved.getStatus()).isEqualTo(ReportStatus.RESOLVED);
     }
 
     @Test

@@ -41,6 +41,7 @@ public class ReportService {
     private final AccountModerationPort accountModerationPort;
     private final AuctionModerationPort auctionModerationPort;
     private final ModerationEnforcementRepository enforcementRepository;
+    private final TransactionReviewService transactionReviewService;
 
     public ReportService(
             ReportRepository reportRepository,
@@ -52,7 +53,8 @@ public class ReportService {
             MessageModerationPort messageModerationPort,
             AccountModerationPort accountModerationPort,
             AuctionModerationPort auctionModerationPort,
-            ModerationEnforcementRepository enforcementRepository
+            ModerationEnforcementRepository enforcementRepository,
+            TransactionReviewService transactionReviewService
     ) {
         this.reportRepository = reportRepository;
         this.reportTargetValidator = reportTargetValidator;
@@ -64,6 +66,7 @@ public class ReportService {
         this.accountModerationPort = accountModerationPort;
         this.auctionModerationPort = auctionModerationPort;
         this.enforcementRepository = enforcementRepository;
+        this.transactionReviewService = transactionReviewService;
     }
 
     @Transactional
@@ -166,6 +169,12 @@ public class ReportService {
                 requireTargetType(report, ReportTargetType.MESSAGE, "Hide message");
                 messageModerationPort.hideMessage(report.getTargetId(), report.getId());
 
+                recordEnforcement(moderator.id(), action, report, reason);
+            }
+
+            case HIDE_REVIEW -> {
+                requireTargetType(report, ReportTargetType.REVIEW, "Hide review");
+                transactionReviewService.hide(report.getTargetId(), moderator.id(), reason);
                 recordEnforcement(moderator.id(), action, report, reason);
             }
 
@@ -326,6 +335,7 @@ public class ReportService {
         String auditAction = switch (action) {
             case RESTRICT_ARTWORK -> "ARTWORK_RESTRICTED";
             case HIDE_MESSAGE -> "MESSAGE_HIDDEN";
+            case HIDE_REVIEW -> "REVIEW_HIDDEN";
             case SUSPEND_ACCOUNT -> "ACCOUNT_SUSPENDED";
             case CANCEL_AUCTION -> "AUCTION_CANCELLED";
             case NO_ACTION -> throw new IllegalArgumentException(

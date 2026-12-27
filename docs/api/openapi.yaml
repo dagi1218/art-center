@@ -4823,7 +4823,7 @@ components:
 
     ReviewResponse:
       type: object
-      required: [id, transactionId, reviewerId, revieweeId, authorDisplayName, rating, createdAt]
+      required: [id, transactionId, reviewerId, revieweeId, authorDisplayName, rating, visibilityStatus, publishedAt, createdAt]
       properties:
         id:
           type: string
@@ -4843,6 +4843,15 @@ components:
           type: integer
         comment:
           type: string
+        visibilityStatus:
+          type: string
+          enum: [PUBLISHED, HIDDEN]
+        publishedAt:
+          type: string
+          format: date-time
+        hiddenAt:
+          type: string
+          format: date-time
         createdAt:
           type: string
           format: date-time
