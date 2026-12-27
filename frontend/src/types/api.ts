@@ -557,3 +557,88 @@ export interface BuyNowResponse {
   closedAt: string;
   replayed: boolean;
 }
+
+export interface ConversationSummary {
+  id: string;
+  participantIds: string[];
+  artworkId?: string | null;
+  lastMessagePreview?: string | null;
+  lastMessageAt?: string | null;
+}
+
+export interface MessageResponse {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface BlockedUserResponse {
+  userId: string;
+  blockedAt: string;
+}
+
+export interface NotificationPreferenceItem {
+  category: NotificationCategory;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+  essential: boolean;
+}
+
+export interface NotificationPreferencesResponse {
+  categories: NotificationPreferenceItem[];
+}
+
+export interface DiscoveryPreferencesResponse {
+  preferredCategories: string[];
+  preferredMediums: string[];
+}
+
+export type CommissionAction =
+  | "PROPOSE_TERMS"
+  | "ACCEPT"
+  | "UPDATE_PROGRESS"
+  | "REQUEST_CANCELLATION"
+  | "ACCEPT_CANCELLATION"
+  | "REJECT_CANCELLATION"
+  | "MARK_COMPLETED"
+  | "CONFIRM_COMPLETION";
+
+export interface CommissionHistoryItem {
+  id: string;
+  actorId: string;
+  eventType: string;
+  previousStatus?: string | null;
+  newStatus?: string | null;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface CommissionDetailResponse {
+  commission: CommissionResponse;
+  history: CommissionHistoryItem[];
+}
+
+export type ModerationAction =
+  | "NO_ACTION"
+  | "RESTRICT_ARTWORK"
+  | "HIDE_MESSAGE"
+  | "SUSPEND_ACCOUNT"
+  | "CANCEL_AUCTION";
+
+export interface ModeratorReportResponse {
+  id: string;
+  reporterId: string;
+  targetType: string;
+  targetId: string;
+  category: string;
+  explanation: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  decisionModeratorId?: string | null;
+  decisionAction?: ModerationAction | null;
+  decisionReason?: string | null;
+  decidedAt?: string | null;
+}
