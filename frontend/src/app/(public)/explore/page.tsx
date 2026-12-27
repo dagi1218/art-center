@@ -1,12 +1,26 @@
-import { PageScaffold } from "@/components/layout/PageScaffold";
+import { ExploreWorkspace } from "./_components/ExploreWorkspace";
+import type { DiscoverySearchContentType } from "@/types/api";
 
-export default function ExplorePage() {
+type TypeParam = "ALL" | DiscoverySearchContentType;
+
+function normalizeType(raw?: string): TypeParam {
+  const upper = raw?.toUpperCase();
+  if (upper === "ARTWORK" || upper === "ARTIST" || upper === "INSTITUTION") {
+    return upper;
+  }
+  return "ALL";
+}
+
+export default async function ExplorePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; type?: string }>;
+}) {
+  const params = await searchParams;
   return (
-    <PageScaffold
-      kicker="Discovery"
-      title="Discover artworks"
-      description="Search artworks, artists, exhibitions, and institutions with category filters, sorting, Grid/List views, and reference-image similarity search."
-      jiraHint="Connect to ART-72, ART-73, and ART-76 endpoints in src/lib/api/."
+    <ExploreWorkspace
+      initialQuery={params.q ?? ""}
+      initialType={normalizeType(params.type)}
     />
   );
 }
