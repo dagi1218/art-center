@@ -283,6 +283,18 @@ public class Artwork {
         return commercialStatus;
     }
 
+    public void reserveForSale() {
+        this.commercialStatus = "Reserved";
+    }
+
+    public void releaseSaleReservation() {
+        this.commercialStatus = "Available";
+    }
+
+    public void markSold() {
+        this.commercialStatus = "Sold";
+    }
+
     public LifecycleState getLifecycleState() {
         return lifecycleState;
     }

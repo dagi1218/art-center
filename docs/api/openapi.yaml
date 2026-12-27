@@ -1300,41 +1300,91 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
-  /artworks/{artworkId}/reserve:
+  /artworks/{artworkId}/reservations:
     post:
-      summary: Reserve artwork exclusively under PostgreSQL PESSIMISTIC_WRITE lock (ART-46, FR-OPS-004)
-      description: Prevents concurrent reservations or auction conflicts. Requires `Idempotency-Key`.
+      summary: Manually reserve an artwork for an identified buyer (ART-4, FR-COM-006)
+      description: Creates an active reservation and sets sale availability to Reserved under an artwork row lock.
       tags: [Sales]
       security:
         - CookieAuth: []
       parameters:
         - $ref: "#/components/parameters/ArtworkId"
-        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReserveArtworkRequest"
       responses:
-        "200":
-          description: Artwork reserved and transaction record opened
+        "201":
+          description: Artwork reserved for the identified buyer
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TransactionSummary"
+                $ref: "#/components/schemas/ArtworkReservation"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
-    delete:
-      summary: Release an active reservation before completion (ART-46)
+
+  /purchase-agreements:
+    post:
+      summary: Record a direct purchase agreement and automatically reserve the artwork (FR-COM-006)
       tags: [Sales]
       security:
         - CookieAuth: []
-      parameters:
-        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordPurchaseAgreementRequest"
       responses:
-        "200":
-          description: Artwork returned to Available status
+        "201":
+          description: Agreement stored and artwork reserved for its buyer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseAgreement"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /reservations/{reservationId}/release:
+    post:
+      summary: Record an authorized reservation cancellation or outcome (FR-COM-006)
+      tags: [Sales]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseReservationRequest"
+      responses:
+        "200":
+          description: Reservation history updated with release or completion outcome
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkReservation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /transactions/{transactionId}/confirm-completion:
     post:
@@ -3668,6 +3718,102 @@ components:
           type: integer
         totalPages:
           type: integer
+
+    ReserveArtworkRequest:
+      type: object
+      required: [buyerId, reason]
+      properties:
+        buyerId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    RecordPurchaseAgreementRequest:
+      type: object
+      required: [artworkId, buyerId, terms]
+      properties:
+        artworkId:
+          type: string
+          format: uuid
+        buyerId:
+          type: string
+          format: uuid
+        terms:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    ReleaseReservationRequest:
+      type: object
+      required: [outcome, reason]
+      properties:
+        outcome:
+          type: string
+          enum: [CANCELLED, FAILED, COMPLETED]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    ArtworkReservation:
+      type: object
+      required: [id, artworkId, buyerId, actorId, reason, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        artworkId:
+          type: string
+          format: uuid
+        buyerId:
+          type: string
+          format: uuid
+        actorId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, RELEASED, COMPLETED]
+        createdAt:
+          type: string
+          format: date-time
+        releasedAt:
+          type: string
+          format: date-time
+          nullable: true
+        releaseReason:
+          type: string
+          nullable: true
+
+    PurchaseAgreement:
+      type: object
+      required: [id, reservationId, artworkId, buyerId, recordedBy, terms, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reservationId:
+          type: string
+          format: uuid
+        artworkId:
+          type: string
+          format: uuid
+        buyerId:
+          type: string
+          format: uuid
+        recordedBy:
+          type: string
+          format: uuid
+        terms:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
 
     TransactionSummary:
       type: object

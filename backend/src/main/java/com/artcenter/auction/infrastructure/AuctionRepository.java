@@ -23,6 +23,8 @@ public interface AuctionRepository extends JpaRepository<Auction, UUID> {
 
     boolean existsByArtworkId(UUID artworkId);
 
+    boolean existsByArtworkIdAndStatusIn(UUID artworkId, List<AuctionStatus> statuses);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM Auction a WHERE a.id = :auctionId")
     Optional<Auction> findByIdForUpdate(

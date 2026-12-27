@@ -3,9 +3,11 @@ package com.artcenter.artwork.infrastructure;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -15,6 +17,14 @@ import java.util.UUID;
 import java.util.Optional;
 
 public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Artwork a WHERE a.id = :id")
+    Optional<Artwork> findByIdForUpdate(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Artwork a WHERE a.id = :id AND a.artistId = :artistId")
+    Optional<Artwork> findByIdAndArtistIdForUpdate(@Param("id") UUID id, @Param("artistId") UUID artistId);
+
     List<Artwork> findByArtistIdAndLifecycleStateAndVisibilityOrderByUpdatedAtDesc(
             UUID artistId,
             LifecycleState lifecycleState,

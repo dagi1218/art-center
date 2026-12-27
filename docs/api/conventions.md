@@ -56,7 +56,7 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
   - `POST /api/v1/auth/password/forgot` always returns `202` for a valid email so callers cannot tell whether the address is registered. Reset tokens are random, hashed, single-use, and expire after `PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES` (default 30). Requests are limited to `PASSWORD_RESET_MAX_PER_HOUR` (default 5). `POST /api/v1/auth/password/reset` replaces the password and revokes existing refresh sessions. The token stays in the email link and is not written to logs.
   - `PATCH /api/v1/users/me` updates only the caller's first name, last name, and bio. It cannot change email, phone, verification flags, roles, or account status.
   - Commercial/onboarding mutations (`x-requires-verified-contact: true` in `openapi.yaml`) also require `emailVerified == true && phoneVerified == true`.
-- **Idempotency (`idempotency_keys`):** `POST /artworks/{id}/reserve`, `POST /auctions/{id}/bids`, and `POST /auctions/{id}/buy-now` require header `Idempotency-Key: <uuid>` and run inside `@Transactional` blocks with PostgreSQL `PESSIMISTIC_WRITE` row locks (`SELECT ... FOR UPDATE`).
+- **Idempotency (`idempotency_keys`):** Auction bid and Buy-Now mutations require `Idempotency-Key: <uuid>`. Direct-sale reservation and purchase-agreement mutations run inside `@Transactional` blocks while locking the artwork row with PostgreSQL `PESSIMISTIC_WRITE`; the database also enforces one active reservation per artwork.
 
 ---
 
@@ -70,7 +70,7 @@ Full schemas, validation constraints, error responses, and examples are in [open
 | `identity` (`Auth`, `Users`, `Privacy`) | **Obssa** | `/auth/{register,verify-email,sms/send,sms/verify,login,refresh,logout,password/forgot,password/reset,me}`, `PATCH /users/me`, `POST /users/me/deactivate` |
 | `identity` (`Onboarding`) & `admin` (`Governance`) | **Dagimawi** | `/onboarding/artist/{apply,application,invitations,invitations/{token}/accept,workspace,workspace/drafts,reinstatement}`, `/onboarding/curator/apply`, `/institutions*`, `/artists/{id}`, `/artists/me/profile` |
 | `artwork` | **Natanim** | `/artworks*`, `/artworks/{id}/{publish,archive,restore,media}` |
-| `sales` | **Abel** | `POST /inquiries`, `/commissions*`, `/artworks/{id}/reserve`, `POST /transactions/{id}/confirm-completion` |
+| `sales` | **Abel** | `POST /inquiries`, `/commissions*`, `/artworks/{id}/reservations`, `/purchase-agreements`, `/reservations/{id}/release` |
 | `auction` | **Biruktawit** | `/auctions*`, `/auctions/{id}/{bids,bids/{bidId},buy-now,cancel}` |
 | `exhibition` | **Natanim** | `/exhibitions*`, `/exhibitions/{id}/{submissions,submissions/{submissionId}/decision,room}` |
 | `discovery` | **Aaron** | `/discovery/{search,recommendations,similarity-search,trending,preferences}`, `GET /feed`, `/artists/{id}/follow` *(internal FastAPI contract in [discovery-internal.yaml](discovery-internal.yaml))* |

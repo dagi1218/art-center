@@ -52,7 +52,7 @@ public class AuctionService {
 
         // 3. Retrieve an artwork owned by this artist.
         Artwork artwork = artworkRepository
-                .findByIdAndArtistId(request.artworkId(), user.id())
+                .findByIdAndArtistIdForUpdate(request.artworkId(), user.id())
                 .orElseThrow(() -> new DomainException(
                         HttpStatus.NOT_FOUND,
                         "ARTWORK_NOT_FOUND",

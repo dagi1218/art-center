@@ -91,7 +91,7 @@ class AuctionServiceTest {
         when(artwork.getCommercialStatus())
                 .thenReturn("Available");
 
-        when(artworkRepository.findByIdAndArtistId(
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
                 artworkId, artistId
         )).thenReturn(Optional.of(artwork));
     }
@@ -166,7 +166,7 @@ class AuctionServiceTest {
 
         givenEligibleArtist();
 
-        when(artworkRepository.findByIdAndArtistId(
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
                 artworkId, artistId
         )).thenReturn(Optional.empty());
 
@@ -181,7 +181,7 @@ class AuctionServiceTest {
 
         givenEligibleArtist();
 
-        when(artworkRepository.findByIdAndArtistId(
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
                 artworkId, artistId
         )).thenReturn(Optional.of(artwork));
 
@@ -215,7 +215,7 @@ class AuctionServiceTest {
 
         givenEligibleArtist();
 
-        when(artworkRepository.findByIdAndArtistId(
+        when(artworkRepository.findByIdAndArtistIdForUpdate(
                 artworkId, artistId
         )).thenReturn(Optional.of(artwork));
 
