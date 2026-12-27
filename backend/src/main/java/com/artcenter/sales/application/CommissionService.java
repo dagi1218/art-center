@@ -4,11 +4,11 @@ import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.communication.application.PlatformNotificationEvent;
 import com.artcenter.communication.domain.NotificationCategory;
+import com.artcenter.identity.application.ArtistCommissionEligibilityPort;
+import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
-import com.artcenter.identity.domain.ApplicationStatus;
-import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
-import com.artcenter.identity.infrastructure.ArtistProfileRepository;
-import com.artcenter.identity.infrastructure.UserRoleRepository;
+import com.artcenter.sales.api.CommissionDetailResponse;
+import com.artcenter.sales.api.CommissionHistoryResponse;
 import com.artcenter.sales.api.CommissionResponse;
 import com.artcenter.sales.api.CreateCommissionRequest;
 import com.artcenter.sales.api.UpdateCommissionRequest;
@@ -17,7 +17,6 @@ import com.artcenter.sales.domain.CommissionRequest;
 import com.artcenter.sales.domain.CommissionStatus;
 import com.artcenter.sales.infrastructure.CommissionHistoryRepository;
 import com.artcenter.sales.infrastructure.CommissionRequestRepository;
-
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Service
@@ -34,9 +34,7 @@ public class CommissionService {
     private final CommissionRequestRepository commissionRepository;
     private final CommissionHistoryRepository historyRepository;
     private final CurrentUserPort currentUserPort;
-    private final ArtistApplicationRepository applicationRepository;
-    private final UserRoleRepository userRoleRepository;
-    private final ArtistProfileRepository artistProfileRepository;
+    private final ArtistCommissionEligibilityPort artistEligibilityPort;
     private final AuditTrailPort auditTrailPort;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -44,24 +42,38 @@ public class CommissionService {
             CommissionRequestRepository commissionRepository,
             CommissionHistoryRepository historyRepository,
             CurrentUserPort currentUserPort,
-            ArtistApplicationRepository applicationRepository,
-            UserRoleRepository userRoleRepository,
-            ArtistProfileRepository artistProfileRepository,
+            ArtistCommissionEligibilityPort artistEligibilityPort,
             AuditTrailPort auditTrailPort,
             ApplicationEventPublisher eventPublisher
     ) {
         this.commissionRepository = commissionRepository;
         this.historyRepository = historyRepository;
         this.currentUserPort = currentUserPort;
-        this.applicationRepository = applicationRepository;
-        this.userRoleRepository = userRoleRepository;
-        this.artistProfileRepository = artistProfileRepository;
+        this.artistEligibilityPort = artistEligibilityPort;
         this.auditTrailPort = auditTrailPort;
         this.eventPublisher = eventPublisher;
     }
 
     public CommissionResponse createCommission(CreateCommissionRequest request) {
-        UUID buyerId = currentUserPort.requireCurrentUser().id();
+        AuthenticatedUserSummary buyer = currentUserPort.requireCurrentUser();
+
+        if (!"ACTIVE".equalsIgnoreCase(buyer.accountStatus())) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "ACCOUNT_NOT_ACTIVE",
+                    "Your account must be active to submit a commission request."
+            );
+        }
+
+        if (!buyer.hasRole("BUYER")) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "BUYER_ROLE_REQUIRED",
+                    "An active buyer role is required to submit a commission request."
+            );
+        }
+
+        UUID buyerId = buyer.id();
         UUID artistId = request.artistId();
 
         if (buyerId.equals(artistId)) {
@@ -69,6 +81,14 @@ public class CommissionService {
                     HttpStatus.BAD_REQUEST,
                     "COMMISSION_SELF_REQUEST",
                     "You cannot submit a commission request to yourself."
+            );
+        }
+
+        if (request.targetDate() != null && request.targetDate().isBefore(LocalDate.now())) {
+            throw new DomainException(
+                    HttpStatus.BAD_REQUEST,
+                    "COMMISSION_INVALID_TARGET_DATE",
+                    "Target date cannot be in the past."
             );
         }
 
@@ -85,8 +105,7 @@ public class CommissionService {
 
         CommissionRequest saved = commissionRepository.save(commission);
 
-        recordHistory(saved, buyerId, "CREATED", null,
-                saved.getStatus(), request.brief());
+        recordHistory(saved, buyerId, "CREATED", null, saved.getStatus(), request.brief());
 
         auditTrailPort.record(
                 buyerId, "COMMISSION_CREATED", "COMMISSION",
@@ -157,8 +176,7 @@ public class CommissionService {
                         CommissionStatus.IN_PROGRESS
                 );
 
-                if (request.progressNote() == null
-                        || request.progressNote().isBlank()) {
+                if (request.progressNote() == null || request.progressNote().isBlank()) {
                     throw new DomainException(
                             HttpStatus.BAD_REQUEST,
                             "COMMISSION_PROGRESS_NOTE_REQUIRED",
@@ -179,8 +197,7 @@ public class CommissionService {
                         CommissionStatus.IN_PROGRESS
                 );
 
-                if (request.cancellationReason() == null
-                        || request.cancellationReason().isBlank()) {
+                if (request.cancellationReason() == null || request.cancellationReason().isBlank()) {
                     throw new DomainException(
                             HttpStatus.BAD_REQUEST,
                             "COMMISSION_CANCELLATION_REASON_REQUIRED",
@@ -228,10 +245,7 @@ public class CommissionService {
 
         CommissionRequest saved = commissionRepository.save(commission);
 
-        recordHistory(
-                saved, actorId, eventType,
-                previousStatus, saved.getStatus(), note
-        );
+        recordHistory(saved, actorId, eventType, previousStatus, saved.getStatus(), note);
 
         auditTrailPort.record(
                 actorId,
@@ -258,7 +272,7 @@ public class CommissionService {
         return CommissionResponse.from(saved);
     }
 
-    public com.artcenter.sales.api.CommissionDetailResponse getCommissionDetails(UUID commissionId) {
+    public CommissionDetailResponse getCommissionDetails(UUID commissionId) {
         UUID actorId = currentUserPort.requireCurrentUser().id();
 
         CommissionRequest commission = commissionRepository.findById(commissionId)
@@ -273,14 +287,12 @@ public class CommissionService {
         var history = historyRepository
                 .findAllByCommissionIdOrderByCreatedAtAscIdAsc(commissionId)
                 .stream()
-                .map(com.artcenter.sales.api.CommissionHistoryResponse::from)
+                .map(CommissionHistoryResponse::from)
                 .toList();
 
-        return new com.artcenter.sales.api.CommissionDetailResponse(
-                CommissionResponse.from(commission),
-                history
-        );
+        return new CommissionDetailResponse(CommissionResponse.from(commission), history);
     }
+
     private void recordHistory(
             CommissionRequest commission,
             UUID actorId,
@@ -367,8 +379,7 @@ public class CommissionService {
     }
 
     private void requireParticipant(CommissionRequest commission, UUID userId) {
-        if (!commission.getBuyerId().equals(userId)
-                && !commission.getArtistId().equals(userId)) {
+        if (!commission.getBuyerId().equals(userId) && !commission.getArtistId().equals(userId)) {
             throw new DomainException(
                     HttpStatus.FORBIDDEN,
                     "COMMISSION_ACCESS_DENIED",
@@ -377,10 +388,7 @@ public class CommissionService {
         }
     }
 
-    private void requireStatus(
-            CommissionRequest commission,
-            CommissionStatus expected
-    ) {
+    private void requireStatus(CommissionRequest commission, CommissionStatus expected) {
         if (commission.getStatus() != expected) {
             throw invalidTransition();
         }
@@ -391,8 +399,7 @@ public class CommissionService {
             CommissionStatus first,
             CommissionStatus second
     ) {
-        if (commission.getStatus() != first
-                && commission.getStatus() != second) {
+        if (commission.getStatus() != first && commission.getStatus() != second) {
             throw invalidTransition();
         }
     }
@@ -406,38 +413,23 @@ public class CommissionService {
     }
 
     private void validateArtistEligibility(UUID artistId) {
-        boolean approved = applicationRepository
-                .findByApplicantIdAndStatus(artistId, ApplicationStatus.APPROVED)
-                .isPresent();
+        ArtistCommissionEligibilityPort.CommissionEligibility eligibility =
+                artistEligibilityPort.checkEligibility(artistId);
 
-        if (!approved) {
-            throw new DomainException(
+        switch (eligibility) {
+            case ELIGIBLE -> {
+            }
+            case NOT_APPROVED -> throw new DomainException(
                     HttpStatus.FORBIDDEN,
                     "COMMISSION_ARTIST_NOT_APPROVED",
                     "The selected artist is not an approved artist."
             );
-        }
-
-        boolean activeArtistRole = userRoleRepository
-                .findByUserIdAndRoleType(artistId, "ARTIST")
-                .map(role -> role.isActive())
-                .orElse(false);
-
-        if (!activeArtistRole) {
-            throw new DomainException(
+            case ROLE_INACTIVE -> throw new DomainException(
                     HttpStatus.FORBIDDEN,
                     "COMMISSION_ARTIST_NOT_ACTIVE",
                     "The selected artist does not have an active artist role."
             );
-        }
-
-        boolean acceptingCommissions = artistProfileRepository
-                .findById(artistId)
-                .map(profile -> profile.isOpenForCommissions())
-                .orElse(false);
-
-        if (!acceptingCommissions) {
-            throw new DomainException(
+            case NOT_ACCEPTING_COMMISSIONS -> throw new DomainException(
                     HttpStatus.CONFLICT,
                     "ARTIST_NOT_ACCEPTING_COMMISSIONS",
                     "The selected artist is not currently accepting commissions."

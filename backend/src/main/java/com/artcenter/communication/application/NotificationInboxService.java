@@ -6,6 +6,7 @@ import com.artcenter.communication.api.NotificationPageResponse;
 import com.artcenter.communication.domain.Notification;
 import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.communication.infrastructure.NotificationRepository;
+import com.artcenter.communication.infrastructure.NotificationPreferenceRepository;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 import jakarta.persistence.criteria.Predicate;
@@ -34,13 +35,16 @@ public class NotificationInboxService {
     private static final int MAX_PAGE_SIZE = 50;
 
     private final NotificationRepository notificationRepository;
+    private final NotificationPreferenceRepository preferenceRepository;
     private final CurrentUserPort currentUserPort;
 
     public NotificationInboxService(
             NotificationRepository notificationRepository,
+            NotificationPreferenceRepository preferenceRepository,
             CurrentUserPort currentUserPort
     ) {
         this.notificationRepository = notificationRepository;
+        this.preferenceRepository = preferenceRepository;
         this.currentUserPort = currentUserPort;
     }
 
@@ -57,12 +61,16 @@ public class NotificationInboxService {
 
         int safePage = Math.max(0, page);
         int safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
+        List<NotificationCategory> hiddenCategories = hiddenInAppCategories(user.id());
 
         Specification<Notification> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("recipientId"), user.id()));
             predicates.add(cb.isNull(root.get("deletedAt")));
             predicates.add(cb.equal(root.get("archived"), archived));
+            if (!hiddenCategories.isEmpty()) {
+                predicates.add(cb.not(root.get("category").in(hiddenCategories)));
+            }
             if (read != null) {
                 predicates.add(cb.equal(root.get("read"), read));
             }
@@ -79,8 +87,17 @@ public class NotificationInboxService {
         );
 
         Page<Notification> result = notificationRepository.findAll(spec, pageable);
-        long unreadCount = notificationRepository
-                .countByRecipientIdAndDeletedAtIsNullAndArchivedFalseAndReadFalse(user.id());
+        long unreadCount = notificationRepository.count((root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("recipientId"), user.id()));
+            predicates.add(cb.isNull(root.get("deletedAt")));
+            predicates.add(cb.isFalse(root.get("archived")));
+            predicates.add(cb.isFalse(root.get("read")));
+            if (!hiddenCategories.isEmpty()) {
+                predicates.add(cb.not(root.get("category").in(hiddenCategories)));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        });
 
         List<NotificationItemResponse> items = result.getContent()
                 .stream()
@@ -148,7 +165,25 @@ public class NotificationInboxService {
                     "You do not have permission to access or modify another user's notification."
             );
         }
+        if (!notification.getCategory().isEssential()
+                && preferenceRepository.findByRecipientIdAndCategory(user.id(), notification.getCategory())
+                .filter(preference -> !preference.isInAppEnabled())
+                .isPresent()) {
+            throw new DomainException(
+                    HttpStatus.NOT_FOUND,
+                    "NOTIFICATION_NOT_FOUND",
+                    "Notification was not found."
+            );
+        }
         return notification;
+    }
+
+    private List<NotificationCategory> hiddenInAppCategories(UUID recipientId) {
+        return preferenceRepository.findAllByRecipientIdAndInAppEnabledFalse(recipientId)
+                .stream()
+                .map(preference -> preference.getCategory())
+                .filter(category -> !category.isEssential())
+                .toList();
     }
 
     private NotificationCategory parseCategory(String rawCategory) {

@@ -3,6 +3,7 @@ package com.artcenter.communication.application;
 import com.artcenter.communication.domain.Notification;
 import com.artcenter.communication.infrastructure.NotificationRepository;
 import com.artcenter.identity.application.UserLookupPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,13 +29,16 @@ public class NotificationGenerationService implements NotificationGenerationPort
 
     private final NotificationRepository notificationRepository;
     private final UserLookupPort userLookupPort;
+    private final ApplicationEventPublisher eventPublisher;
 
     public NotificationGenerationService(
             NotificationRepository notificationRepository,
-            UserLookupPort userLookupPort
+            UserLookupPort userLookupPort,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.notificationRepository = notificationRepository;
         this.userLookupPort = userLookupPort;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -72,6 +76,7 @@ public class NotificationGenerationService implements NotificationGenerationPort
                     sourceEventType,
                     sourceEventId
             ));
+            eventPublisher.publishEvent(new NotificationCreatedEvent(saved.getId(), saved.getRecipientId()));
             return Optional.of(saved.getId());
         } catch (DataIntegrityViolationException ex) {
             // Concurrent retry hit uq_notifications_recipient_source; treat as idempotent no-op.

@@ -10,6 +10,7 @@ public record ArtistProfileSearchResult(
         String primaryMedium,
         String bio,
         String location,
+        Instant createdAt,
         Instant updatedAt
 ) {
 }

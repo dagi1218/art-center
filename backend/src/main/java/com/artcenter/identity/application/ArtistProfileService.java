@@ -98,7 +98,17 @@ public class ArtistProfileService {
 
     @Transactional(readOnly = true)
     public Page<ArtistProfileSearchResult> searchPublic(String query, Pageable pageable) {
-        return profileRepository.searchPublic(query, pageable)
+        return searchPublic(query, null, "RELEVANCE", pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ArtistProfileSearchResult> searchPublic(
+            String query,
+            String location,
+            String sortOrder,
+            Pageable pageable
+    ) {
+        return profileRepository.searchPublic(query, location, sortOrder, pageable)
                 .map(profile -> new ArtistProfileSearchResult(
                         UUID.fromString(profile.getId()),
                         profile.getDisplayName(),
@@ -106,6 +116,7 @@ public class ArtistProfileService {
                         profile.getPrimaryMedium(),
                         profile.getBio(),
                         profile.getLocation(),
+                        profile.getCreatedAt().toInstant(),
                         profile.getUpdatedAt().toInstant()
                 ));
     }

@@ -25,8 +25,10 @@ SMTP socket timeouts (`connectiontimeout`, `timeout`, `writetimeout`) default to
 
 - `EmailSenderPort.deliver(EmailMessage)` returns an explicit `EmailDeliveryResult` (`delivered`, `provider`, `failureCode`, `safeErrorMessage`) instead of throwing raw mail transport exceptions across callers:
   - **ART-1 Verification (`ART-14`)**: callers inspect `delivered == false` and keep the email unverified with a safe retry path.
-  - **ART-11 Notifications (`ART-93`)**: email provider outages leave persistent in-app notifications intact.
+  - **ART-11 Notifications (`ART-93`)**: notification emails are queued only when that category's email preference is enabled and the recipient's email is verified. A provider outage leaves the committed in-app notification intact.
 - Adapter logs mask recipient addresses (`s***@domain.com`) and never print SMTP usernames, passwords, verification tokens, reset URLs, or credentials.
+- Notification email outbox items retain delivery state and per-attempt outcomes. Transient SMTP/provider failures are retried with exponential backoff (up to five attempts); configuration and authentication failures are marked non-retryable. The scheduled worker polls every 30 seconds by default and can be tuned with `NOTIFICATION_EMAIL_POLL_INTERVAL_MS`.
+- Per-category preferences are available at `GET`/`PATCH /api/v1/notifications/preferences`. Essential categories always retain in-app delivery; users may disable their external email channel independently.
 
 ## 3. Standardized Templates (`EmailTemplateService`)
 

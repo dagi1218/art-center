@@ -12,12 +12,22 @@ import java.util.UUID;
 public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UUID> {
     @Query(
             value = """
+                    SELECT public_artists."id",
+                           public_artists."displayName",
+                           public_artists."headline",
+                           public_artists."primaryMedium",
+                           public_artists."bio",
+                           public_artists."location",
+                           public_artists."createdAt",
+                           public_artists."updatedAt"
+                    FROM (
                     SELECT CAST(p.user_id AS VARCHAR(36)) AS "id",
                            p.display_name AS "displayName",
                            p.headline AS "headline",
                            p.primary_medium AS "primaryMedium",
                            p.bio AS "bio",
                            p.location AS "location",
+                           p.created_at AS "createdAt",
                            p.updated_at AS "updatedAt"
                     FROM artist_profiles p
                     WHERE p.visibility = 'PUBLIC'
@@ -27,6 +37,7 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
                           AND r.role_type = 'ARTIST'
                           AND r.authorization_state = 'ACTIVE'
                       )
+                      AND (:location IS NULL OR POSITION(LOWER(:location) IN LOWER(COALESCE(p.location, ''))) > 0)
                       AND (
                         POSITION(:query IN LOWER(COALESCE(p.display_name, ''))) > 0
                         OR POSITION(:query IN LOWER(COALESCE(p.headline, ''))) > 0
@@ -41,6 +52,7 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
                            a.primary_medium AS "primaryMedium",
                            a.statement AS "bio",
                            a.location AS "location",
+                           a.submitted_at AS "createdAt",
                            a.updated_at AS "updatedAt"
                     FROM artist_applications a
                     WHERE a.status = 'APPROVED'
@@ -54,6 +66,7 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
                         SELECT 1 FROM artist_profiles p
                         WHERE p.user_id = a.applicant_id
                       )
+                      AND (:location IS NULL OR POSITION(LOWER(:location) IN LOWER(COALESCE(a.location, ''))) > 0)
                       AND (
                         POSITION(:query IN LOWER(COALESCE(a.display_name, ''))) > 0
                         OR POSITION(:query IN LOWER(COALESCE(a.primary_medium, ''))) > 0
@@ -67,6 +80,7 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
                              CAST(NULL AS VARCHAR(80)) AS "primaryMedium",
                              CAST(NULL AS VARCHAR(2000)) AS "bio",
                              CAST(NULL AS VARCHAR(120)) AS "location",
+                             u.created_at AS "createdAt",
                              u.updated_at AS "updatedAt"
                       FROM users u
                       WHERE EXISTS (
@@ -84,10 +98,16 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
                           WHERE a.applicant_id = u.id
                             AND a.status = 'APPROVED'
                         )
+                        AND :location IS NULL
                         AND POSITION(
                           :query IN LOWER(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))))
                         ) > 0
-                    ORDER BY "updatedAt" DESC, "id" ASC
+                    ) public_artists
+                    ORDER BY
+                      CASE WHEN :sortOrder = 'OLDEST' THEN public_artists."createdAt" END ASC,
+                      CASE WHEN :sortOrder = 'NEWEST' THEN public_artists."createdAt" END DESC,
+                      CASE WHEN :sortOrder = 'RELEVANCE' THEN public_artists."updatedAt" END DESC,
+                      public_artists."id" ASC
                     """,
             countQuery = """
                     SELECT COUNT(*)
@@ -95,6 +115,7 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
                       SELECT p.user_id
                       FROM artist_profiles p
                       WHERE p.visibility = 'PUBLIC'
+                        AND (:location IS NULL OR POSITION(LOWER(:location) IN LOWER(COALESCE(p.location, ''))) > 0)
                         AND EXISTS (
                           SELECT 1 FROM user_roles r
                           WHERE r.user_id = p.user_id
@@ -112,6 +133,7 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
                       SELECT a.applicant_id
                       FROM artist_applications a
                       WHERE a.status = 'APPROVED'
+                        AND (:location IS NULL OR POSITION(LOWER(:location) IN LOWER(COALESCE(a.location, ''))) > 0)
                         AND EXISTS (
                           SELECT 1 FROM user_roles r
                           WHERE r.user_id = a.applicant_id
@@ -137,6 +159,7 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
                             AND r.role_type = 'ARTIST'
                             AND r.authorization_state = 'ACTIVE'
                       )
+                      AND :location IS NULL
                         AND NOT EXISTS (
                           SELECT 1 FROM artist_profiles p
                           WHERE p.user_id = u.id
@@ -155,6 +178,8 @@ public interface ArtistProfileRepository extends JpaRepository<ArtistProfile, UU
     )
     Page<ArtistProfileSearchProjection> searchPublic(
             @Param("query") String query,
+            @Param("location") String location,
+            @Param("sortOrder") String sortOrder,
             Pageable pageable
     );
 }

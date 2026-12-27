@@ -29,6 +29,12 @@ public record ArtworkResponse(
         String lifecycleState,
         String visibility,
         boolean authenticityConfirmed,
+        String authenticityDeclaration,
+        String authenticityDeclarationSource,
+        String authenticityEvidenceUrl,
+        String auctionParticipationStatus,
+        String portfolioVisibility,
+        String saleAvailabilityStatus,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -51,8 +57,25 @@ public record ArtworkResponse(
                 artwork.getLifecycleState().name(),
                 artwork.getVisibility().name(),
                 artwork.isAuthenticityConfirmed(),
+                artwork.getAuthenticityDeclaration(),
+                "ARTIST_PROVIDED_NOT_INDEPENDENTLY_VERIFIED",
+                artwork.getAuthenticityEvidenceUrl(),
+                artwork.getAuctionParticipationStatus().name(),
+                artwork.getVisibility().name(),
+                artwork.getCommercialStatus(),
                 artwork.getCreatedAt(),
                 artwork.getUpdatedAt()
         );
+    }
+
+    public ArtworkResponse(UUID id, UUID artistId, String artistName, String title, String imageUrl,
+                           String medium, String dimensions, int year, BigDecimal priceEtb, String status,
+                           String category, String description, LocalDate creationDate, List<String> tags,
+                           String lifecycleState, String visibility, boolean authenticityConfirmed,
+                           Instant createdAt, Instant updatedAt) {
+        this(id, artistId, artistName, title, imageUrl, medium, dimensions, year, priceEtb, status,
+                category, description, creationDate, tags, lifecycleState, visibility, authenticityConfirmed,
+                null, "ARTIST_PROVIDED_NOT_INDEPENDENTLY_VERIFIED", null, "NOT_SUBMITTED", visibility,
+                status, createdAt, updatedAt);
     }
 }

@@ -109,6 +109,10 @@ artcenter:
     from-address: ${MAIL_FROM:no-reply@artcenter.local}
     from-name: ${MAIL_FROM_NAME:ArtCenter}
     reply-to: ${MAIL_REPLY_TO:}
+  notifications:
+    email:
+      poll-interval-ms: ${NOTIFICATION_EMAIL_POLL_INTERVAL_MS:30000}
+      retry-delay-ms: ${NOTIFICATION_EMAIL_RETRY_DELAY_MS:30000}
   discovery:
     base-url: ${DISCOVERY_URL:http://localhost:8001}
     internal-token: ${DISCOVERY_INTERNAL_TOKEN:dev-internal-token-change-me}

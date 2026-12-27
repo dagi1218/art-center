@@ -1,6 +1,7 @@
 package com.artcenter.identity.infrastructure;
 
 import com.artcenter.identity.domain.Institution;
+import com.artcenter.identity.domain.InstitutionType;
 import com.artcenter.identity.domain.VerificationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,16 +28,23 @@ public interface InstitutionRepository extends JpaRepository<Institution, UUID> 
             value = """
                     SELECT i FROM Institution i
                     WHERE i.verificationStatus <> com.artcenter.identity.domain.VerificationStatus.REVOKED
+                      AND (:institutionType IS NULL OR i.institutionType = :institutionType)
                       AND (
                         LOCATE(:query, LOWER(i.name)) > 0
                         OR LOCATE(:query, LOWER(i.location)) > 0
                         OR LOCATE(:query, LOWER(i.description)) > 0
                       )
-                    ORDER BY i.updatedAt DESC, i.id ASC
+                    ORDER BY
+                      CASE WHEN :sortOrder = 'OLDEST' THEN i.createdAt END ASC,
+                      CASE WHEN :sortOrder = 'NEWEST' THEN i.createdAt END DESC,
+                      CASE WHEN :sortOrder = 'CATEGORY_ASC' THEN i.institutionType END ASC,
+                      CASE WHEN :sortOrder = 'RELEVANCE' THEN i.updatedAt END DESC,
+                      i.id ASC
                     """,
             countQuery = """
                     SELECT COUNT(i) FROM Institution i
                     WHERE i.verificationStatus <> com.artcenter.identity.domain.VerificationStatus.REVOKED
+                      AND (:institutionType IS NULL OR i.institutionType = :institutionType)
                       AND (
                         LOCATE(:query, LOWER(i.name)) > 0
                         OR LOCATE(:query, LOWER(i.location)) > 0
@@ -44,5 +52,10 @@ public interface InstitutionRepository extends JpaRepository<Institution, UUID> 
                       )
                     """
     )
-    Page<Institution> searchPublic(@Param("query") String query, Pageable pageable);
+    Page<Institution> searchPublic(
+            @Param("query") String query,
+            @Param("institutionType") InstitutionType institutionType,
+            @Param("sortOrder") String sortOrder,
+            Pageable pageable
+    );
 }

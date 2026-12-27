@@ -63,6 +63,11 @@ public class Artwork {
     @Column(name = "image_url", nullable = false, length = 500)
     private String imageUrl;
 
+    @Column(name = "ownership_details", length = 2500)
+    private String ownershipDetails;
+
+    @Column(name = "provenance_details", length = 2500)
+    private String provenanceDetails;
     @Column(name = "commercial_status", nullable = false, length = 32)
     private String commercialStatus = "Available";
 
@@ -74,8 +79,19 @@ public class Artwork {
     @Column(nullable = false, length = 32)
     private Visibility visibility = Visibility.PRIVATE;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visibility_before_archive", length = 32)
+    private Visibility visibilityBeforeArchive;
+
+    @Column(name = "administratively_restricted", nullable = false)
+    private boolean administrativelyRestricted;
+
+    @Column(name = "administrative_restriction_reason", length = 1000)
+    private String administrativeRestrictionReason;
+
     @Column(name = "authenticity_confirmed", nullable = false)
     private boolean authenticityConfirmed;
+
 
     @Column(name = "creation_date")
     private LocalDate creationDate;
@@ -84,6 +100,16 @@ public class Artwork {
     @CollectionTable(name = "artwork_tags", joinColumns = @JoinColumn(name = "artwork_id"))
     @Column(name = "tag", nullable = false, length = 40)
     private Set<String> tags = new LinkedHashSet<>();
+
+    @Column(name = "authenticity_declaration", length = 2500)
+    private String authenticityDeclaration;
+
+    @Column(name = "authenticity_evidence_url", length = 500)
+    private String authenticityEvidenceUrl;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auction_participation_status", nullable = false, length = 32)
+    private AuctionParticipationStatus auctionParticipationStatus = AuctionParticipationStatus.NOT_SUBMITTED;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -290,10 +316,88 @@ public class Artwork {
     public Visibility getVisibility() {
         return visibility;
     }
+    public void archive() {
+        if (lifecycleState == LifecycleState.ARCHIVED) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_ALREADY_ARCHIVED", "Artwork is already archived.");
+        }
+        visibilityBeforeArchive = visibility;
+        lifecycleState = LifecycleState.ARCHIVED;
+    }
+
+    public void restore() {
+        if (lifecycleState != LifecycleState.ARCHIVED) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_NOT_ARCHIVED", "Only archived artwork can be restored.");
+        }
+        lifecycleState = visibilityBeforeArchive == Visibility.PRIVATE ? LifecycleState.DRAFT : LifecycleState.PUBLISHED;
+        visibility = visibilityBeforeArchive == null ? Visibility.PRIVATE : visibilityBeforeArchive;
+        visibilityBeforeArchive = null;
+    }
+
+    public void setAdministrativeRestriction(boolean restricted, String reason) {
+        if (restricted && (reason == null || reason.isBlank())) {
+            throw new IllegalArgumentException("A reason is required when restricting artwork.");
+        }
+        administrativelyRestricted = restricted;
+        administrativeRestrictionReason = restricted ? reason.trim() : null;
+    }
+
+    public Visibility getVisibilityBeforeArchive() { return visibilityBeforeArchive; }
+    public boolean isAdministrativelyRestricted() { return administrativelyRestricted; }
+    public String getAdministrativeRestrictionReason() { return administrativeRestrictionReason; }
 
     public boolean isAuthenticityConfirmed() {
         return authenticityConfirmed;
     }
+    public void updateAuthenticityDeclaration(String declaration, String evidenceUrl) {
+        if (lifecycleState == LifecycleState.ARCHIVED) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_ARCHIVED", "Restore the artwork before editing its declaration.");
+        }
+        if (declaration == null || declaration.isBlank()) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "AUTHENTICITY_DECLARATION_REQUIRED", "An artist declaration is required.");
+        }
+        authenticityDeclaration = declaration.trim();
+        authenticityEvidenceUrl = evidenceUrl == null || evidenceUrl.isBlank() ? null : evidenceUrl.trim();
+    }
+
+    public void transitionSaleAvailability(SaleAvailabilityStatus next) {
+        SaleAvailabilityStatus current;
+        try {
+            current = SaleAvailabilityStatus.fromLabel(commercialStatus);
+        } catch (IllegalArgumentException exception) {
+            throw new DomainException(HttpStatus.CONFLICT, "INVALID_SALE_AVAILABILITY_TRANSITION",
+                    "The current sale availability state cannot be transitioned by this operation.");
+        }
+        boolean valid = switch (current) {
+            case AVAILABLE -> next == SaleAvailabilityStatus.RESERVED;
+            case RESERVED -> next == SaleAvailabilityStatus.AVAILABLE || next == SaleAvailabilityStatus.SOLD;
+            case SOLD -> false;
+        };
+        if (!valid) {
+            throw new DomainException(HttpStatus.CONFLICT, "INVALID_SALE_AVAILABILITY_TRANSITION",
+                    "The requested sale availability status transition is not allowed.");
+        }
+        commercialStatus = next.label();
+    }
+
+    public void transitionAuctionParticipation(AuctionParticipationStatus next) {
+        boolean valid = switch (auctionParticipationStatus) {
+            case NOT_SUBMITTED, REJECTED -> next == AuctionParticipationStatus.PENDING_REVIEW;
+            case PENDING_REVIEW -> next == AuctionParticipationStatus.APPROVED || next == AuctionParticipationStatus.REJECTED;
+            case APPROVED -> next == AuctionParticipationStatus.SCHEDULED || next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
+            case SCHEDULED -> next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
+            case ACTIVE -> next == AuctionParticipationStatus.CLOSED || next == AuctionParticipationStatus.CANCELLED;
+            case CLOSED, CANCELLED -> false;
+        };
+        if (!valid) {
+            throw new DomainException(HttpStatus.CONFLICT, "INVALID_AUCTION_PARTICIPATION_TRANSITION",
+                    "The requested auction participation status transition is not allowed.");
+        }
+        auctionParticipationStatus = next;
+    }
+
+    public String getAuthenticityDeclaration() { return authenticityDeclaration; }
+    public String getAuthenticityEvidenceUrl() { return authenticityEvidenceUrl; }
+    public AuctionParticipationStatus getAuctionParticipationStatus() { return auctionParticipationStatus; }
 
     public Instant getCreatedAt() {
         return createdAt;
@@ -312,6 +416,14 @@ public class Artwork {
      * Attaches a media reference to this artwork (ART-37). Keeps the current
      * DRAFT/PRIVATE invariant untouched — the artwork must already be a private draft.
      */
+    public void applySensitiveChange(SensitiveChangeType type, String value) {
+        switch (type) {
+            case PRIMARY_IMAGE -> imageUrl = value;
+            case OWNERSHIP -> ownershipDetails = value;
+            case PROVENANCE -> provenanceDetails = value;
+            case AUTHENTICITY -> authenticityConfirmed = Boolean.parseBoolean(value);
+        }
+    }
     public void assignImageUrl(String imageUrl) {
         ensurePrivateDraftInvariant();
         if (imageUrl == null || imageUrl.isBlank()) {
@@ -319,4 +431,7 @@ public class Artwork {
         }
         this.imageUrl = imageUrl;
     }
+
+    public String getOwnershipDetails() { return ownershipDetails; }
+    public String getProvenanceDetails() { return provenanceDetails; }
 }

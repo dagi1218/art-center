@@ -15,6 +15,8 @@ public record PublicArtworkSearchResult(
         String description,
         String imageUrl,
         BigDecimal priceEtb,
+        String availability,
+        Instant createdAt,
         Instant updatedAt
 ) {
     public static PublicArtworkSearchResult from(Artwork artwork) {
@@ -27,6 +29,8 @@ public record PublicArtworkSearchResult(
                 artwork.getDescription(),
                 artwork.getImageUrl(),
                 artwork.getPriceEtb(),
+                artwork.getCommercialStatus(),
+                artwork.getCreatedAt(),
                 artwork.getUpdatedAt()
         );
     }

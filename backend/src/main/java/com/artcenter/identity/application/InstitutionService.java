@@ -138,7 +138,18 @@ public class InstitutionService {
 
     @Transactional(readOnly = true)
     public Page<InstitutionSearchResult> searchPublic(String query, Pageable pageable) {
-        return institutionRepository.searchPublic(query, pageable).map(InstitutionSearchResult::from);
+        return searchPublic(query, null, "RELEVANCE", pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<InstitutionSearchResult> searchPublic(
+            String query,
+            InstitutionType institutionType,
+            String sortOrder,
+            Pageable pageable
+    ) {
+        return institutionRepository.searchPublic(query, institutionType, sortOrder, pageable)
+                .map(InstitutionSearchResult::from);
     }
 
     @Transactional(readOnly = true)

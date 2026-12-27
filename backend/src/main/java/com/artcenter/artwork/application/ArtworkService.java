@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -92,7 +93,30 @@ public class ArtworkService {
 
     @Transactional(readOnly = true)
     public Page<PublicArtworkSearchResult> searchPublic(String query, Pageable pageable) {
-        return artworkRepository.searchPublic(query, pageable).map(PublicArtworkSearchResult::from);
+        return searchPublic(query, null, null, null, null, null, "RELEVANCE", pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PublicArtworkSearchResult> searchPublic(
+            String query,
+            String medium,
+            String category,
+            BigDecimal minPriceEtb,
+            BigDecimal maxPriceEtb,
+            String availability,
+            String sortOrder,
+            Pageable pageable
+    ) {
+        return artworkRepository.searchPublic(
+                query,
+                medium,
+                category,
+                minPriceEtb,
+                maxPriceEtb,
+                availability,
+                sortOrder,
+                pageable
+        ).map(PublicArtworkSearchResult::from);
     }
 
     private String resolveArtistName(AuthenticatedUserSummary user) {
