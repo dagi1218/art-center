@@ -1631,10 +1631,62 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /transactions:
+    post:
+      summary: Create a completion record from an agreed direct sale or commission (ART-4)
+      description: Records participant-reported payment details only. ArtCenter does not process or hold funds.
+      tags: [Sales]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommercialTransactionRequest"
+      responses:
+        "201":
+          description: Transaction awaiting confirmation from both participants
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionSummary"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /transactions/{transactionId}:
+    get:
+      summary: Retrieve a transaction for one of its participants (ART-4)
+      tags: [Sales]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: transactionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Transaction and confirmation timestamps
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionSummary"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /transactions/{transactionId}/confirm-completion:
     post:
-      summary: Confirm handover/delivery completion mutually by buyer and artist (ART-47)
-      description: Marks artwork `SOLD` once both buyer and artist confirm, unlocking `POST /reviews`.
+      summary: Confirm completion as the buyer or artist (ART-4)
+      description: Each participant may confirm once. The transaction completes and associated artwork becomes `SOLD` only after both confirmations. This endpoint records no payment or escrow action.
       tags: [Sales]
       security:
         - CookieAuth: []
@@ -4443,9 +4495,33 @@ components:
           type: string
           format: date-time
 
+    CreateCommercialTransactionRequest:
+      type: object
+      required: [sourceType, sourceId]
+      properties:
+        sourceType:
+          type: string
+          enum: [DIRECT_SALE, COMMISSION]
+        sourceId:
+          type: string
+          format: uuid
+          description: Purchase agreement ID for DIRECT_SALE, or accepted commission ID for COMMISSION.
+        paymentMethod:
+          type: string
+          maxLength: 80
+          description: Optional self-reported payment method.
+        paymentAmountEtb:
+          type: number
+          minimum: 0.01
+          description: Optional self-reported amount; ArtCenter does not process or hold funds.
+        paymentReference:
+          type: string
+          maxLength: 200
+          description: Optional self-reported reference. ArtCenter does not process or hold funds.
+
     TransactionSummary:
       type: object
-      required: [id, artworkId, buyerId, sellerId, amountEtb, status]
+      required: [id, sourceType, sourceId, buyerId, artistId, terms, status, createdAt]
       properties:
         id:
           type: string
@@ -4455,19 +4531,41 @@ components:
         buyerId:
           type: string
           format: uuid
-        sellerId:
+        artistId:
           type: string
           format: uuid
-        amountEtb:
+        sourceType:
+          type: string
+          enum: [DIRECT_SALE, COMMISSION]
+        sourceId:
+          type: string
+          format: uuid
+        commissionId:
+          type: string
+          format: uuid
+        terms:
+          type: string
+        paymentMethod:
+          type: string
+        paymentAmountEtb:
           type: number
-          example: 48000
-        buyerConfirmed:
-          type: boolean
-        sellerConfirmed:
-          type: boolean
+        paymentReference:
+          type: string
+        buyerConfirmedAt:
+          type: string
+          format: date-time
+        artistConfirmedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
         status:
           type: string
-          enum: [RESERVED, AWAITING_CONFIRMATION, COMPLETED, FAILED, CANCELLED]
+          enum: [AWAITING_CONFIRMATION, COMPLETED]
 
     CreateAuctionRequest:
       type: object

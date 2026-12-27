@@ -468,7 +468,7 @@ class CommissionServiceTest {
     }
 
     @Test
-    void artistAndBuyerShouldCompleteCommissionInTwoSteps() {
+    void commissionCompletionCannotBeConfirmedByBuyerAlone() {
         CommissionRequest commission = createTestCommission();
         commission.proposeTerms(new BigDecimal("4500.00"));
         commission.acceptTerms();
@@ -488,13 +488,14 @@ class CommissionServiceTest {
         assertThat(submitted.status()).isEqualTo(CommissionStatus.AWAITING_BUYER_CONFIRMATION);
 
         givenCurrentUser(buyerId);
-        CommissionResponse confirmed = commissionService.updateCommission(
+        assertThatThrownBy(() -> commissionService.updateCommission(
                 commissionId,
                 new UpdateCommissionRequest(
                         UpdateCommissionRequest.Action.CONFIRM_COMPLETION, null, null, null
                 )
-        );
-        assertThat(confirmed.status()).isEqualTo(CommissionStatus.COMPLETED);
+        )).isInstanceOf(DomainException.class)
+                .hasMessageContaining("both participants");
+        assertThat(commission.getStatus()).isEqualTo(CommissionStatus.AWAITING_BUYER_CONFIRMATION);
     }
 
     @Test

@@ -30,23 +30,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.junit.jupiter.api.AfterAll;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest
 @ActiveProfiles("test")
+@Testcontainers(disabledWithoutDocker = true)
 class IdempotencyServiceIntegrationTest {
 
-    @AfterAll
-    static void stopContainer() {
-        postgres.stop();
-    }
-
+    @Container
     static final PostgreSQLContainer<?> postgres =
         new PostgreSQLContainer<>("postgres:16-alpine");
-
-    static {
-        postgres.start();
-    }
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {

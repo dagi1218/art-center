@@ -234,10 +234,11 @@ public class CommissionService {
             }
 
             case CONFIRM_COMPLETION -> {
-                requireBuyer(commission, actorId);
-                commission.confirmCompletion();
-                eventType = "COMPLETION_CONFIRMED";
-                note = "Buyer confirmed completion of the commission.";
+                throw new DomainException(
+                        HttpStatus.CONFLICT,
+                        "MUTUAL_TRANSACTION_CONFIRMATION_REQUIRED",
+                        "Commission completion requires both participants to confirm through the transaction completion endpoint."
+                );
             }
 
             default -> throw invalidTransition();

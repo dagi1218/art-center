@@ -163,6 +163,15 @@ public class CommissionRequest {
         this.status = CommissionStatus.COMPLETED;
     }
 
+    /** A mutual commercial transaction is the completion authority for an agreed commission. */
+    public void markCommerciallyCompleted() {
+        if (status != CommissionStatus.AGREED && status != CommissionStatus.IN_PROGRESS
+                && status != CommissionStatus.AWAITING_BUYER_CONFIRMATION) {
+            throw new IllegalStateException("Only an active agreed commission can be completed commercially.");
+        }
+        this.status = CommissionStatus.COMPLETED;
+    }
+
     private void requireCancellationResponder(UUID responderId) {
         if (status != CommissionStatus.CANCELLATION_REQUESTED) {
             throw new IllegalStateException(
