@@ -63,6 +63,11 @@ public class Artwork {
     @Column(name = "image_url", nullable = false, length = 500)
     private String imageUrl;
 
+    @Column(name = "ownership_details", length = 2500)
+    private String ownershipDetails;
+
+    @Column(name = "provenance_details", length = 2500)
+    private String provenanceDetails;
     @Column(name = "commercial_status", nullable = false, length = 32)
     private String commercialStatus = "Available";
 
@@ -74,8 +79,19 @@ public class Artwork {
     @Column(nullable = false, length = 32)
     private Visibility visibility = Visibility.PRIVATE;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visibility_before_archive", length = 32)
+    private Visibility visibilityBeforeArchive;
+
+    @Column(name = "administratively_restricted", nullable = false)
+    private boolean administrativelyRestricted;
+
+    @Column(name = "administrative_restriction_reason", length = 1000)
+    private String administrativeRestrictionReason;
+
     @Column(name = "authenticity_confirmed", nullable = false)
     private boolean authenticityConfirmed;
+
 
     @Column(name = "creation_date")
     private LocalDate creationDate;
@@ -300,6 +316,34 @@ public class Artwork {
     public Visibility getVisibility() {
         return visibility;
     }
+    public void archive() {
+        if (lifecycleState == LifecycleState.ARCHIVED) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_ALREADY_ARCHIVED", "Artwork is already archived.");
+        }
+        visibilityBeforeArchive = visibility;
+        lifecycleState = LifecycleState.ARCHIVED;
+    }
+
+    public void restore() {
+        if (lifecycleState != LifecycleState.ARCHIVED) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_NOT_ARCHIVED", "Only archived artwork can be restored.");
+        }
+        lifecycleState = visibilityBeforeArchive == Visibility.PRIVATE ? LifecycleState.DRAFT : LifecycleState.PUBLISHED;
+        visibility = visibilityBeforeArchive == null ? Visibility.PRIVATE : visibilityBeforeArchive;
+        visibilityBeforeArchive = null;
+    }
+
+    public void setAdministrativeRestriction(boolean restricted, String reason) {
+        if (restricted && (reason == null || reason.isBlank())) {
+            throw new IllegalArgumentException("A reason is required when restricting artwork.");
+        }
+        administrativelyRestricted = restricted;
+        administrativeRestrictionReason = restricted ? reason.trim() : null;
+    }
+
+    public Visibility getVisibilityBeforeArchive() { return visibilityBeforeArchive; }
+    public boolean isAdministrativelyRestricted() { return administrativelyRestricted; }
+    public String getAdministrativeRestrictionReason() { return administrativeRestrictionReason; }
 
     public boolean isAuthenticityConfirmed() {
         return authenticityConfirmed;
@@ -372,6 +416,14 @@ public class Artwork {
      * Attaches a media reference to this artwork (ART-37). Keeps the current
      * DRAFT/PRIVATE invariant untouched — the artwork must already be a private draft.
      */
+    public void applySensitiveChange(SensitiveChangeType type, String value) {
+        switch (type) {
+            case PRIMARY_IMAGE -> imageUrl = value;
+            case OWNERSHIP -> ownershipDetails = value;
+            case PROVENANCE -> provenanceDetails = value;
+            case AUTHENTICITY -> authenticityConfirmed = Boolean.parseBoolean(value);
+        }
+    }
     public void assignImageUrl(String imageUrl) {
         ensurePrivateDraftInvariant();
         if (imageUrl == null || imageUrl.isBlank()) {
@@ -379,4 +431,7 @@ public class Artwork {
         }
         this.imageUrl = imageUrl;
     }
+
+    public String getOwnershipDetails() { return ownershipDetails; }
+    public String getProvenanceDetails() { return provenanceDetails; }
 }
