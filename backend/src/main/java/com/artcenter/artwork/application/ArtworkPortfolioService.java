@@ -67,6 +67,25 @@ public class ArtworkPortfolioService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public ArtworkResponse getArtwork(UUID artworkId) {
+        Artwork artwork = artworks.findById(artworkId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
+        boolean publiclyVisible = artwork.getLifecycleState() == LifecycleState.PUBLISHED
+                && artwork.getVisibility() == Visibility.PUBLIC
+                && !artwork.isModerationRestricted()
+                && !artwork.isAdministrativelyRestricted();
+        if (!publiclyVisible) {
+            boolean authorized = currentUser.findCurrentUser()
+                    .map(user -> artwork.getArtistId().equals(user.id()) || user.hasRole("ADMIN"))
+                    .orElse(false);
+            if (!authorized) {
+                throw new DomainException(HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found.");
+            }
+        }
+        return ArtworkResponse.from(artwork);
+    }
+
     public ArtworkResponse publish(UUID artworkId, PublishArtworkRequest request) {
         AuthenticatedUserSummary artist = requireArtist();
         Artwork artwork = requireOwnedArtwork(artworkId, artist.id());

@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -271,6 +272,14 @@ public class CommissionService {
         );
 
         return CommissionResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CommissionResponse> listMyCommissions() {
+        UUID userId = currentUserPort.requireCurrentUser().id();
+        return commissionRepository.findAllByBuyerIdOrArtistIdOrderByUpdatedAtDesc(userId, userId).stream()
+                .map(CommissionResponse::from)
+                .toList();
     }
 
     public CommissionDetailResponse getCommissionDetails(UUID commissionId) {
