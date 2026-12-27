@@ -406,3 +406,103 @@ export interface ResetPasswordRequest {
   token: string;
   newPassword: string;
 }
+
+export type DiscoverySearchContentType = "ARTWORK" | "ARTIST" | "INSTITUTION";
+
+export type DiscoverySearchSort =
+  | "RELEVANCE"
+  | "NEWEST"
+  | "OLDEST"
+  | "PRICE_ASC"
+  | "PRICE_DESC"
+  | "CATEGORY_ASC";
+
+export interface DiscoverySearchItem {
+  contentType: DiscoverySearchContentType;
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  snippet?: string | null;
+  imageUrl?: string | null;
+  location?: string | null;
+  medium?: string | null;
+  category?: string | null;
+  priceEtb?: number | null;
+  institutionType?: string | null;
+  verificationStatus?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface DiscoverySearchPageResponse {
+  items: DiscoverySearchItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PublicArtworkDetail extends ArtistArtwork {
+  artistId: string;
+  artistName: string;
+  priceEtb: number;
+  status: "Available" | "Reserved" | "Sold" | "In auction" | "Exhibited";
+  category?: string | null;
+  authenticityConfirmed: boolean;
+  authenticityDeclarationSource?: string | null;
+  portfolioVisibility?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface ArtworkInquiryRequest {
+  artistId: string;
+  artworkId?: string | null;
+  message: string;
+}
+
+export interface CreateCommissionRequest {
+  artistId: string;
+  brief: string;
+  budgetEtb: number;
+  targetDate?: string;
+}
+
+export type CommissionStatus =
+  | "REQUESTED"
+  | "PROPOSED"
+  | "AGREED"
+  | "IN_PROGRESS"
+  | "CANCELLATION_REQUESTED"
+  | "AWAITING_BUYER_CONFIRMATION"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export interface CommissionResponse {
+  id: string;
+  buyerId: string;
+  artistId: string;
+  brief: string;
+  budgetEtb: number;
+  targetDate?: string | null;
+  status: CommissionStatus;
+  proposedPriceEtb?: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReserveArtworkRequest {
+  buyerId: string;
+  reason: string;
+}
+
+export interface ArtworkReservationResponse {
+  id: string;
+  artworkId: string;
+  buyerId: string;
+  actorId: string;
+  reason: string;
+  status: string;
+  createdAt: string;
+  releasedAt?: string | null;
+  releaseReason?: string | null;
+}
