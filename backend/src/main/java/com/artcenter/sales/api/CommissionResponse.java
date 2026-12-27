@@ -16,6 +16,7 @@ public record CommissionResponse(
         BigDecimal budgetEtb,
         LocalDate targetDate,
         CommissionStatus status,
+        BigDecimal proposedPriceEtb,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -28,6 +29,7 @@ public record CommissionResponse(
                 request.getBudgetEtb(),
                 request.getTargetDate(),
                 request.getStatus(),
+                request.getProposedPriceEtb(),
                 request.getCreatedAt(),
                 request.getUpdatedAt()
         );

@@ -86,4 +86,33 @@ class ArtworkTest {
         assertThat(artwork.getTags()).containsExactlyInAnyOrder("abstract", "dusk");
         assertThatCode(artwork::ensurePrivateDraftInvariant).doesNotThrowAnyException();
     }
+
+    @Test
+    void restrictForModerationMarksArtworkRestrictedAndPrivate() {
+        Artwork artwork = Artwork.createDraft(
+                UUID.randomUUID(), UUID.randomUUID(), "Artist", "Sunrise", "Oil",
+                "60 x 80 cm", 2024, null, new BigDecimal("48000"),
+                "Painting", "Description", "/images/artworks/art-01.jpg",
+                true, Set.of());
+
+        artwork.restrictForModeration();
+
+        assertThat(artwork.isModerationRestricted()).isTrue();
+        assertThat(artwork.getVisibility()).isEqualTo(Visibility.PRIVATE);
+    }
+
+    @Test
+    void restrictForModerationIsIdempotent() {
+        Artwork artwork = Artwork.createDraft(
+                UUID.randomUUID(), UUID.randomUUID(), "Artist", "Sunrise", "Oil",
+                "60 x 80 cm", 2024, null, new BigDecimal("48000"),
+                "Painting", "Description", "/images/artworks/art-01.jpg",
+                true, Set.of());
+
+        artwork.restrictForModeration();
+        artwork.restrictForModeration();
+
+        assertThat(artwork.isModerationRestricted()).isTrue();
+        assertThat(artwork.getVisibility()).isEqualTo(Visibility.PRIVATE);
+    }
 }

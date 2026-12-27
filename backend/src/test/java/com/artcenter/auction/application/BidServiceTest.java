@@ -295,7 +295,7 @@ class BidServiceTest {
     @Test
     void shouldRejectBidOnInactiveAuction() {
         Auction auction = createActiveAuction();
-        auction.close();
+        auction.closeWithoutWinner(Instant.now());
 
         when(auctionRepository.findByIdForUpdate(auctionId))
                 .thenReturn(Optional.of(auction));
@@ -311,13 +311,13 @@ class BidServiceTest {
                 eq(BidResponse.class),
                 any()
         )).thenAnswer(invocation -> {
-            Supplier<BidResponse> action = invocation.getArgument(6);
+                Supplier<BidResponse> action = invocation.getArgument(6);
 
-            return new IdempotencyResult<>(
-                    201,
-                    action.get(),
-                    false
-            );
+                return new IdempotencyResult<>(
+                        201,
+                        action.get(),
+                        false
+                );
         });
 
         PlaceBidRequest request =
@@ -462,7 +462,7 @@ class BidServiceTest {
     @Test
     void shouldRejectWithdrawalWhenAuctionIsClosed() {
         Auction auction = createActiveAuction();
-        auction.close();
+        auction.closeWithoutWinner(Instant.now());
 
         UUID bidId = UUID.randomUUID();
 

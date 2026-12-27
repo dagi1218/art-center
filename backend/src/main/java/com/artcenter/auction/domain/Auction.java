@@ -51,6 +51,22 @@ public class Auction {
     @Column(nullable = false, length = 32)
     private AuctionStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "outcome", length = 32)
+    private AuctionOutcome outcome;
+
+    @Column(name = "winner_id")
+    private UUID winnerId;
+
+    @Column(name = "winning_bid_id")
+    private UUID winningBidId;
+
+    @Column(name = "winning_amount", precision = 14, scale = 2)
+    private BigDecimal winningAmount;
+
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -178,7 +194,92 @@ public class Auction {
         this.status = AuctionStatus.ACTIVE;
     }
 
-    public void close() {
+        public void closeWithWinningBid(
+            UUID winnerId,
+            UUID winningBidId,
+            BigDecimal winningAmount,
+            Instant closedAt
+    ) {
+        ensureCanClose();
+
+        if (winnerId == null || winningBidId == null
+                || winningAmount == null || closedAt == null) {
+            throw new IllegalArgumentException(
+                    "Winning bid details must not be null."
+            );
+        }
+
+        this.winnerId = winnerId;
+        this.winningBidId = winningBidId;
+        this.winningAmount = winningAmount;
+        this.outcome = AuctionOutcome.BID_WON;
+        this.closedAt = closedAt;
+        this.status = AuctionStatus.CLOSED;
+    }
+
+    public void closeWithoutWinner(Instant closedAt) {
+        ensureCanClose();
+
+        if (closedAt == null) {
+            throw new IllegalArgumentException("closedAt must not be null.");
+        }
+
+        this.outcome = AuctionOutcome.NO_WINNER;
+        this.closedAt = closedAt;
+        this.status = AuctionStatus.CLOSED;
+    }
+
+    public void closeWithBuyNow(
+            UUID buyerId,
+            BigDecimal amount,
+            Instant closedAt
+    ) {
+        ensureCanBuyNow();
+
+        if (buyerId == null || amount == null || closedAt == null) {
+            throw new IllegalArgumentException(
+                    "Buy-now details must not be null."
+            );
+        }
+
+        this.winnerId = buyerId;
+        this.winningAmount = amount;
+        this.outcome = AuctionOutcome.BUY_NOW;
+        this.closedAt = closedAt;
+        this.status = AuctionStatus.CLOSED;
+    }
+
+    public void cancelForModeration() {
+        if (status == AuctionStatus.CLOSED || status == AuctionStatus.CANCELLED) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "AUCTION_CANNOT_BE_CANCELLED",
+                    "A closed or cancelled auction cannot be cancelled."
+            );
+        }
+
+        this.status = AuctionStatus.CANCELLED;
+        this.closedAt = Instant.now();
+    }
+        private void ensureCanBuyNow() {
+        if (this.status != AuctionStatus.ACTIVE) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "AUCTION_NOT_AVAILABLE_FOR_BUY_NOW",
+                    "Buy-now is only available for active auctions."
+            );
+        }
+
+        if (this.outcome != null || this.closedAt != null) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "AUCTION_ALREADY_FINALIZED",
+                    "The auction already has a recorded outcome."
+            );
+        }
+    }
+
+    private void ensureCanClose() {
         if (this.status != AuctionStatus.ACTIVE) {
             throw new DomainException(
                     HttpStatus.CONFLICT,
@@ -187,7 +288,13 @@ public class Auction {
             );
         }
 
-        this.status = AuctionStatus.CLOSED;
+        if (this.outcome != null || this.closedAt != null) {
+            throw new DomainException(
+                    HttpStatus.CONFLICT,
+                    "AUCTION_ALREADY_FINALIZED",
+                    "The auction already has a recorded outcome."
+            );
+        }
     }
 
 
@@ -241,6 +348,26 @@ public class Auction {
 
     public AuctionStatus getStatus() {
         return status;
+    }
+
+        public AuctionOutcome getOutcome() {
+        return outcome;
+    }
+
+    public UUID getWinnerId() {
+        return winnerId;
+    }
+
+    public UUID getWinningBidId() {
+        return winningBidId;
+    }
+
+    public BigDecimal getWinningAmount() {
+        return winningAmount;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
     }
 
     public Instant getCreatedAt() {

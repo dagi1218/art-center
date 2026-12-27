@@ -3,14 +3,20 @@ package com.artcenter.trust.application;
 
 import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.common.ports.AccountModerationPort;
+import com.artcenter.common.ports.ArtworkModerationPort;
+import com.artcenter.common.ports.AuctionModerationPort;
+import com.artcenter.common.ports.MessageModerationPort;
+import com.artcenter.communication.domain.Message;
 import com.artcenter.communication.infrastructure.MessageRepository;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
+import com.artcenter.trust.domain.ModerationAction;
 import com.artcenter.trust.domain.Report;
 import com.artcenter.trust.domain.ReportCategory;
 import com.artcenter.trust.domain.ReportStatus;
-import com.artcenter.communication.domain.Message;
 import com.artcenter.trust.domain.ReportTargetType;
+import com.artcenter.trust.infrastructure.ModerationEnforcementRepository;
 import com.artcenter.trust.infrastructure.ReportRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,6 +55,21 @@ class ReportServiceTest {
 
     @Mock
     private MessageRepository messageRepository;
+
+    @Mock
+    private ArtworkModerationPort artworkModerationPort;
+
+    @Mock
+    private MessageModerationPort messageModerationPort;
+
+    @Mock
+    private AccountModerationPort accountModerationPort;
+
+    @Mock
+    private AuctionModerationPort auctionModerationPort;
+
+    @Mock
+    private ModerationEnforcementRepository enforcementRepository;
 
     @InjectMocks
     private ReportService reportService;
@@ -73,12 +95,19 @@ class ReportServiceTest {
     }
 
     private Report createReport() {
+        return createReport(ReportTargetType.ARTWORK, targetId);
+    }
+
+    private Report createReport(
+            ReportTargetType targetType,
+            UUID targetId
+    ) {
         return new Report(
                 reporterId,
-                ReportTargetType.ARTWORK,
+                targetType,
                 targetId,
                 ReportCategory.SPAM,
-                "This artwork listing appears suspicious."
+                "This content appears suspicious."
         );
     }
 
@@ -146,8 +175,7 @@ class ReportServiceTest {
         UUID reportId = report.getId();
 
         when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
-        when(reportRepository.findById(reportId)).thenReturn(Optional.of(report));
-
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
         when(reportRepository.save(any(Report.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -157,6 +185,7 @@ class ReportServiceTest {
         );
 
         assertThat(result.getStatus()).isEqualTo(ReportStatus.UNDER_REVIEW);
+
         verify(reportRepository).save(report);
         verify(auditTrailPort).record(
                 reporterId,
@@ -170,23 +199,32 @@ class ReportServiceTest {
     }
 
     @Test
-    void adminShouldResolveReportAndRecordAudit() {
+    void adminShouldResolveReportAndRecordDecisionAndAudit() {
         Report report = createReport();
         report.markUnderReview();
         UUID reportId = report.getId();
 
         when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
-        when(reportRepository.findById(reportId)).thenReturn(Optional.of(report));
-
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
         when(reportRepository.save(any(Report.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         Report result = reportService.resolveReport(
                 reportId,
+                ModerationAction.RESTRICT_ARTWORK,
                 "Investigation confirmed the reported issue."
         );
 
+        verify(artworkModerationPort).restrictArtwork(targetId, reportId);
+
         assertThat(result.getStatus()).isEqualTo(ReportStatus.RESOLVED);
+        assertThat(result.getDecisionModeratorId()).isEqualTo(reporterId);
+        assertThat(result.getDecisionAction())
+                .isEqualTo(ModerationAction.RESTRICT_ARTWORK);
+        assertThat(result.getDecisionReason())
+                .isEqualTo("Investigation confirmed the reported issue.");
+        assertThat(result.getDecidedAt()).isNotNull();
+
         verify(reportRepository).save(report);
         verify(auditTrailPort).record(
                 reporterId,
@@ -200,14 +238,13 @@ class ReportServiceTest {
     }
 
     @Test
-    void adminShouldDismissReportAndRecordAudit() {
+    void adminShouldDismissReportAndRecordDecisionAndAudit() {
         Report report = createReport();
         report.markUnderReview();
         UUID reportId = report.getId();
 
         when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
-        when(reportRepository.findById(reportId)).thenReturn(Optional.of(report));
-
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
         when(reportRepository.save(any(Report.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -217,6 +254,12 @@ class ReportServiceTest {
         );
 
         assertThat(result.getStatus()).isEqualTo(ReportStatus.DISMISSED);
+        assertThat(result.getDecisionModeratorId()).isEqualTo(reporterId);
+        assertThat(result.getDecisionAction()).isEqualTo(ModerationAction.NO_ACTION);
+        assertThat(result.getDecisionReason())
+                .isEqualTo("Investigation found insufficient evidence.");
+        assertThat(result.getDecidedAt()).isNotNull();
+
         verify(reportRepository).save(report);
         verify(auditTrailPort).record(
                 reporterId,
@@ -235,15 +278,21 @@ class ReportServiceTest {
         UUID reportId = report.getId();
 
         when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
-        when(reportRepository.findById(reportId)).thenReturn(Optional.of(report));
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
 
         assertThatThrownBy(() ->
-                reportService.resolveReport(reportId, "Attempted direct resolution.")
+                reportService.resolveReport(
+                        reportId,
+                        ModerationAction.RESTRICT_ARTWORK,
+                        "Attempted direct resolution."
+                )
         ).isInstanceOf(DomainException.class);
 
         assertThat(report.getStatus()).isEqualTo(ReportStatus.PENDING);
+        assertThat(report.getDecisionAction()).isNull();
+
         verify(reportRepository, never()).save(any());
-        verifyNoInteractions(auditTrailPort);
+        verifyNoInteractions(auditTrailPort, artworkModerationPort);
     }
 
     @Test
@@ -253,13 +302,14 @@ class ReportServiceTest {
         UUID reportId = report.getId();
 
         when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
-        when(reportRepository.findById(reportId)).thenReturn(Optional.of(report));
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
 
         assertThatThrownBy(() ->
                 reportService.markUnderReview(reportId, "Duplicate review attempt.")
         ).isInstanceOf(DomainException.class);
 
         assertThat(report.getStatus()).isEqualTo(ReportStatus.UNDER_REVIEW);
+
         verify(reportRepository, never()).save(any());
         verifyNoInteractions(auditTrailPort);
     }
@@ -300,7 +350,7 @@ class ReportServiceTest {
         );
 
         verify(messageRepository).findById(targetId);
-        }
+    }
 
     @Test
     void nonAdminShouldNotRetrieveMessageEvidence() {
@@ -313,7 +363,7 @@ class ReportServiceTest {
         );
 
         verifyNoInteractions(messageRepository);
-        }
+    }
 
     @Test
     void shouldRejectMessageEvidenceForNonMessageReport() {
@@ -330,7 +380,7 @@ class ReportServiceTest {
         );
 
         verifyNoInteractions(messageRepository);
-        }
+    }
 
     @Test
     void shouldRejectMissingReportedMessage() {
@@ -353,5 +403,121 @@ class ReportServiceTest {
                 DomainException.class,
                 () -> reportService.getMessageEvidenceForModeration(report.getId())
         );
-        }
+    }
+
+    // Enforcement tests
+
+    @Test
+    void adminShouldRestrictArtworkWhenResolvingArtworkReport() {
+        UUID artworkId = UUID.randomUUID();
+
+        Report report = createReport(ReportTargetType.ARTWORK, artworkId);
+        report.markUnderReview();
+
+        UUID reportId = report.getId();
+
+        when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
+        when(reportRepository.save(any(Report.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Report resolved = reportService.resolveReport(
+                reportId,
+                ModerationAction.RESTRICT_ARTWORK,
+                "Confirmed policy violation."
+        );
+
+        verify(artworkModerationPort).restrictArtwork(artworkId, reportId);
+
+        verify(enforcementRepository).save(argThat(enforcement ->
+                enforcement.getReportId().equals(reportId)
+                        && enforcement.getModeratorId().equals(userWithRole("ADMIN").id())
+                        && enforcement.getAction().equals("RESTRICT_ARTWORK")
+                        && enforcement.getTargetId().equals(artworkId)
+        ));
+
+        assertThat(resolved.getStatus()).isEqualTo(ReportStatus.RESOLVED);
+        assertThat(resolved.getDecisionAction())
+                .isEqualTo(ModerationAction.RESTRICT_ARTWORK);
+    }
+
+    @Test
+    void adminShouldNotRestrictArtworkForNonArtworkReport() {
+        UUID messageId = UUID.randomUUID();
+
+        Report report = createReport(ReportTargetType.MESSAGE, messageId);
+        report.markUnderReview();
+
+        UUID reportId = report.getId();
+
+        when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
+
+        assertThatThrownBy(() -> reportService.resolveReport(
+                reportId,
+                ModerationAction.RESTRICT_ARTWORK,
+                "Confirmed policy violation."
+        )).isInstanceOf(DomainException.class);
+
+        verify(artworkModerationPort, never()).restrictArtwork(any(), any());
+        verify(enforcementRepository, never()).save(any());
+        verify(reportRepository, never()).save(any(Report.class));
+
+        assertThat(report.getStatus()).isEqualTo(ReportStatus.UNDER_REVIEW);
+    }
+
+    @Test
+    void adminShouldResolveWithNoActionWithoutInvokingEnforcement() {
+        UUID artworkId = UUID.randomUUID();
+
+        Report report = createReport(ReportTargetType.ARTWORK, artworkId);
+        report.markUnderReview();
+
+        UUID reportId = report.getId();
+
+        when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
+        when(reportRepository.save(any(Report.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Report resolved = reportService.resolveReport(
+                reportId,
+                ModerationAction.NO_ACTION,
+                "Investigation found no policy violation."
+        );
+
+        verify(artworkModerationPort, never()).restrictArtwork(any(), any());
+        verify(enforcementRepository, never()).save(any());
+
+        assertThat(resolved.getStatus()).isEqualTo(ReportStatus.RESOLVED);
+        assertThat(resolved.getDecisionAction())
+                .isEqualTo(ModerationAction.NO_ACTION);
+    }
+
+    @Test
+    void adminShouldNotResolveReportWithMismatchedAction() {
+        UUID artworkId = UUID.randomUUID();
+
+        Report report = createReport(ReportTargetType.ARTWORK, artworkId);
+        report.markUnderReview();
+
+        UUID reportId = report.getId();
+
+        when(currentUserPort.requireCurrentUser()).thenReturn(userWithRole("ADMIN"));
+        when(reportRepository.findByIdForUpdate(reportId)).thenReturn(Optional.of(report));
+
+        assertThatThrownBy(() -> reportService.resolveReport(
+                reportId,
+                ModerationAction.HIDE_MESSAGE,
+                "Confirmed policy violation."
+        )).isInstanceOf(DomainException.class);
+
+        verify(messageModerationPort, never()).hideMessage(any(), any());
+        verify(enforcementRepository, never()).save(any());
+        verify(reportRepository, never()).save(any(Report.class));
+
+        assertThat(report.getStatus()).isEqualTo(ReportStatus.UNDER_REVIEW);
+    }
+
+
 }

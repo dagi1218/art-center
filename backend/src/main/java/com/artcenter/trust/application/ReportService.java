@@ -2,12 +2,19 @@ package com.artcenter.trust.application;
 
 import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.common.ports.ArtworkModerationPort;
+import com.artcenter.common.ports.MessageModerationPort;
+import com.artcenter.common.ports.AccountModerationPort;
+import com.artcenter.common.ports.AuctionModerationPort;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
+import com.artcenter.trust.domain.ModerationAction;
 import com.artcenter.trust.domain.Report;
 import com.artcenter.trust.domain.ReportCategory;
 import com.artcenter.trust.domain.ReportStatus;
 import com.artcenter.trust.domain.ReportTargetType;
+import com.artcenter.trust.domain.ModerationEnforcement;
+import com.artcenter.trust.infrastructure.ModerationEnforcementRepository;
 import com.artcenter.communication.domain.Message;
 import com.artcenter.communication.infrastructure.MessageRepository;
 import com.artcenter.trust.infrastructure.ReportRepository;
@@ -16,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -28,20 +36,34 @@ public class ReportService {
     private final CurrentUserPort currentUserPort;
     private final AuditTrailPort auditTrailPort;
     private final MessageRepository messageRepository;
+    private final ArtworkModerationPort artworkModerationPort;
+    private final MessageModerationPort messageModerationPort;
+    private final AccountModerationPort accountModerationPort;
+    private final AuctionModerationPort auctionModerationPort;
+    private final ModerationEnforcementRepository enforcementRepository;
 
     public ReportService(
             ReportRepository reportRepository,
             ReportTargetValidator reportTargetValidator,
             CurrentUserPort currentUserPort,
             AuditTrailPort auditTrailPort,
-            MessageRepository messageRepository
-
+            MessageRepository messageRepository,
+            ArtworkModerationPort artworkModerationPort,
+            MessageModerationPort messageModerationPort,
+            AccountModerationPort accountModerationPort,
+            AuctionModerationPort auctionModerationPort,
+            ModerationEnforcementRepository enforcementRepository
     ) {
         this.reportRepository = reportRepository;
         this.reportTargetValidator = reportTargetValidator;
         this.currentUserPort = currentUserPort;
         this.auditTrailPort = auditTrailPort;
         this.messageRepository = messageRepository;
+        this.artworkModerationPort = artworkModerationPort;
+        this.messageModerationPort = messageModerationPort;
+        this.accountModerationPort = accountModerationPort;
+        this.auctionModerationPort = auctionModerationPort;
+        this.enforcementRepository = enforcementRepository;
     }
 
     @Transactional
@@ -113,26 +135,116 @@ public class ReportService {
     }
 
     @Transactional
-    public Report resolveReport(UUID reportId, String reason) {
-        return changeStatus(
-                reportId,
-                reason,
-                ReportStatus.UNDER_REVIEW,
-                ReportStatus.RESOLVED,
-                Report::resolve,
-                "REPORT_RESOLVED"
+    public Report resolveReport(
+            UUID reportId,
+            ModerationAction action,
+            String reason
+    ) {
+        AuthenticatedUserSummary moderator = requireModerator();
+        validateModerationReason(reason);
+
+        if (action == null) {
+            throw new DomainException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_MODERATION_ACTION",
+                    "A moderation action is required."
+            );
+        }
+
+        Report report = findReportForUpdate(reportId);
+        requireUnderReview(report);
+
+        switch (action) {
+            case RESTRICT_ARTWORK -> {
+                requireTargetType(report, ReportTargetType.ARTWORK, "Restrict artwork");
+                artworkModerationPort.restrictArtwork(report.getTargetId(), report.getId());
+
+                recordEnforcement(moderator.id(), action, report, reason);
+            }
+
+            case HIDE_MESSAGE -> {
+                requireTargetType(report, ReportTargetType.MESSAGE, "Hide message");
+                messageModerationPort.hideMessage(report.getTargetId(), report.getId());
+
+                recordEnforcement(moderator.id(), action, report, reason);
+            }
+
+            case SUSPEND_ACCOUNT -> {
+                requireTargetType(report, ReportTargetType.PROFILE, "Suspend account");
+                accountModerationPort.suspendAccount(report.getTargetId(), report.getId());
+
+                recordEnforcement(moderator.id(), action, report, reason);
+            }
+
+            case CANCEL_AUCTION -> {
+                requireTargetType(report, ReportTargetType.AUCTION, "Cancel auction");
+                auctionModerationPort.cancelAuction(report.getTargetId(), report.getId());
+
+                recordEnforcement(moderator.id(), action, report, reason);
+            }
+
+            case NO_ACTION -> {
+                // The report decision itself records this outcome.
+            }
+        }
+
+        try {
+            report.resolve(moderator.id(), action, reason);
+        } catch (IllegalStateException exception) {
+            throw invalidTransition();
+        }
+
+        auditTrailPort.record(
+                moderator.id(),
+                "REPORT_RESOLVED",
+                "REPORT",
+                report.getId().toString(),
+                ReportStatus.UNDER_REVIEW.name(),
+                ReportStatus.RESOLVED.name(),
+                reason.trim()
         );
+
+        return reportRepository.save(report);
     }
 
     @Transactional
     public Report dismissReport(UUID reportId, String reason) {
-        return changeStatus(
-                reportId,
-                reason,
-                ReportStatus.UNDER_REVIEW,
-                ReportStatus.DISMISSED,
-                Report::dismiss,
-                "REPORT_DISMISSED"
+        AuthenticatedUserSummary moderator = requireModerator();
+        validateModerationReason(reason);
+
+        Report report = findReportForUpdate(reportId);
+        requireUnderReview(report);
+
+        try {
+            report.dismiss(moderator.id(), reason);
+        } catch (IllegalStateException exception) {
+            throw invalidTransition();
+        }
+
+        auditTrailPort.record(
+                moderator.id(),
+                "REPORT_DISMISSED",
+                "REPORT",
+                report.getId().toString(),
+                ReportStatus.UNDER_REVIEW.name(),
+                ReportStatus.DISMISSED.name(),
+                reason.trim()
+        );
+
+        return reportRepository.save(report);
+    }
+
+    private void requireUnderReview(Report report) {
+        if (report.getStatus() != ReportStatus.UNDER_REVIEW) {
+            throw invalidTransition();
+        }
+    }
+
+    private DomainException invalidTransition() {
+        return new DomainException(
+                HttpStatus.CONFLICT,
+                "INVALID_REPORT_STATUS_TRANSITION",
+                "The report is not in the status required for this action."
         );
     }
 
@@ -147,7 +259,7 @@ public class ReportService {
         AuthenticatedUserSummary moderator = requireModerator();
         validateModerationReason(reason);
 
-        Report report = findReport(reportId);
+        Report report = findReportForUpdate(reportId);
 
         if (report.getStatus() != expectedStatus) {
             throw new DomainException(
@@ -179,6 +291,75 @@ public class ReportService {
 
         return reportRepository.save(report);
     }
+
+    private void requireTargetType(
+            Report report,
+            ReportTargetType expectedType,
+            String actionName
+    ) {
+        if (report.getTargetType() != expectedType) {
+            throw new DomainException(
+                    HttpStatus.BAD_REQUEST,
+                    "MODERATION_ACTION_TARGET_MISMATCH",
+                    actionName + " can only be applied to "
+                            + expectedType.name().toLowerCase(Locale.ROOT)
+                            + " reports."
+            );
+        }
+    }
+
+    private void recordEnforcement(
+            UUID moderatorId,
+            ModerationAction action,
+            Report report,
+            String reason
+    ) {
+        enforcementRepository.save(new ModerationEnforcement(
+                report.getId(),
+                moderatorId,
+                action,
+                report.getTargetType(),
+                report.getTargetId(),
+                reason
+        ));
+
+        String auditAction = switch (action) {
+            case RESTRICT_ARTWORK -> "ARTWORK_RESTRICTED";
+            case HIDE_MESSAGE -> "MESSAGE_HIDDEN";
+            case SUSPEND_ACCOUNT -> "ACCOUNT_SUSPENDED";
+            case CANCEL_AUCTION -> "AUCTION_CANCELLED";
+            case NO_ACTION -> throw new IllegalArgumentException(
+                    "NO_ACTION cannot create an enforcement record."
+            );
+        };
+
+        auditTrailPort.record(
+                moderatorId,
+                auditAction,
+                report.getTargetType().name(),
+                report.getTargetId().toString(),
+                null,
+                null,
+                reason.trim()
+        );
+    }
+
+    private Report findReportForUpdate(UUID reportId) {
+        if (reportId == null) {
+            throw new DomainException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_REPORT_ID",
+                    "A valid report ID is required."
+            );
+        }
+
+        return reportRepository.findByIdForUpdate(reportId)
+                .orElseThrow(() -> new DomainException(
+                        HttpStatus.NOT_FOUND,
+                        "REPORT_NOT_FOUND",
+                        "The requested report was not found."
+                ));
+}
 
     @Transactional(readOnly = true)
     public Message getMessageEvidenceForModeration(UUID reportId) {

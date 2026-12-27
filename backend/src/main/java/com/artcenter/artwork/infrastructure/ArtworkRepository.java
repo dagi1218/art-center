@@ -13,17 +13,15 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.UUID;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT a FROM Artwork a WHERE a.id = :id")
-    Optional<Artwork> findByIdForUpdate(@Param("id") UUID id);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM Artwork a WHERE a.id = :id AND a.artistId = :artistId")
     Optional<Artwork> findByIdAndArtistIdForUpdate(@Param("id") UUID id, @Param("artistId") UUID artistId);
+
+    List<Artwork> findAllByArtistIdOrderByUpdatedAtDesc(UUID artistId);
 
     List<Artwork> findByArtistIdAndLifecycleStateAndVisibilityOrderByUpdatedAtDesc(
             UUID artistId,
@@ -98,5 +96,11 @@ public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
             @Param("availability") String availability,
             @Param("sortOrder") String sortOrder,
             Pageable pageable
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Artwork a WHERE a.id = :artworkId")
+    Optional<Artwork> findByIdForUpdate(
+            @Param("artworkId") UUID artworkId
     );
 }

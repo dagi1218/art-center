@@ -304,6 +304,41 @@ class ArtworkInquiryServiceTest {
     }
 
     @Test
+    void shouldRejectInquiryForModerationRestrictedArtwork() {
+        UUID buyerId = UUID.randomUUID();
+        UUID artistId = UUID.randomUUID();
+        UUID artworkId = UUID.randomUUID();
+
+        Artwork artwork = mock(Artwork.class);
+
+        when(currentUserPort.requireCurrentUser())
+                .thenReturn(activeBuyer(buyerId));
+        when(userLookupPort.isEligibleArtist(artistId))
+                .thenReturn(true);
+        when(artworkRepository.findById(artworkId))
+                .thenReturn(Optional.of(artwork));
+
+        when(artwork.getArtistId()).thenReturn(artistId);
+        when(artwork.isModerationRestricted()).thenReturn(true);
+
+        DomainException exception = assertThrows(
+                DomainException.class,
+                () -> artworkInquiryService.submitInquiry(
+                        new ArtworkInquiryRequest(
+                                artistId,
+                                artworkId,
+                                "Interested in this artwork."
+                        )
+                )
+        );
+
+        assertTrue(exception.getMessage().contains("restricted by moderation"));
+
+        verifyNoInteractions(conversationService);
+        verifyNoInteractions(messageService);
+}
+
+    @Test
     void shouldRejectPrivateArtwork() {
         UUID buyerId = UUID.randomUUID();
         UUID artistId = UUID.randomUUID();

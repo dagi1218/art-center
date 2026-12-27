@@ -241,4 +241,61 @@ class ArtworkMediaServiceTest {
                 .isInstanceOf(DomainException.class)
                 .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("MEDIA_NOT_FOUND"));
     }
+
+    @Test
+    void downloadModerationRestrictedArtworkRejectsNonOwner() {
+        Artwork artwork = draft(UUID.randomUUID());
+        artwork.restrictForModeration();
+
+        MediaAsset asset = MediaAsset.of(
+                artwork.getId(), "artworks/obj", "https://cloud/x",
+                "image/png", PNG.length
+        );
+
+        AuthenticatedUserSummary stranger = user(Set.of("ARTIST"));
+
+        when(artworkRepository.findById(artwork.getId()))
+                .thenReturn(Optional.of(artwork));
+        when(mediaAssetRepository.findByIdAndArtworkId(asset.getId(), artwork.getId()))
+                .thenReturn(Optional.of(asset));
+        when(currentUserPort.requireCurrentUser()).thenReturn(stranger);
+
+        assertThatThrownBy(() -> service.download(artwork.getId(), asset.getId()))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> {
+                    DomainException de = (DomainException) ex;
+                    assertThat(de.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(de.getCode()).isEqualTo("ARTWORK_NOT_OWNED");
+                });
+
+        verify(mediaStoragePort, never()).load(anyString());
+    }
+
+    @Test
+    void downloadModerationRestrictedArtworkAllowsOwner() {
+        Artwork artwork = draft(UUID.randomUUID());
+        artwork.restrictForModeration();
+
+        MediaAsset asset = MediaAsset.of(
+                artwork.getId(), "artworks/obj", "https://cloud/x",
+                "image/png", PNG.length
+        );
+
+        AuthenticatedUserSummary owner = new AuthenticatedUserSummary(
+                artwork.getArtistId(), "owner@example.com",
+                true, true, "ACTIVE", Set.of("ARTIST")
+        );
+
+        when(artworkRepository.findById(artwork.getId()))
+                .thenReturn(Optional.of(artwork));
+        when(mediaAssetRepository.findByIdAndArtworkId(asset.getId(), artwork.getId()))
+                .thenReturn(Optional.of(asset));
+        when(currentUserPort.requireCurrentUser()).thenReturn(owner);
+        when(mediaStoragePort.load("artworks/obj")).thenReturn(PNG);
+
+        ArtworkMediaService.DownloadedMedia media =
+                service.download(artwork.getId(), asset.getId());
+
+        assertThat(media.bytes()).containsExactly(PNG);
+    }
 }

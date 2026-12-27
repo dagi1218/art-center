@@ -958,8 +958,27 @@ paths:
                 $ref: "#/components/schemas/ArtworkDetail"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /artworks/mine:
+    get:
+      summary: List the caller's artworks for portfolio management (ART-35)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: The caller's artworks ordered by most recently updated
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtworkDetail"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     patch:
-      summary: Update artwork metadata or submit sensitive-change review if locked (ART-35, ART-38)
+      summary: Edit ordinary artwork metadata (ART-35)
       x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
@@ -971,10 +990,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateArtworkRequest"
+              $ref: "#/components/schemas/UpdateArtworkMetadataRequest"
       responses:
         "200":
-          description: Artwork updated (or change review opened if published/in-auction)
+          description: Valid ordinary metadata changes are applied immediately
           content:
             application/json:
               schema:
@@ -990,7 +1009,7 @@ paths:
 
   /artworks/{artworkId}/publish:
     post:
-      summary: Publish artwork with mandatory authenticity declaration (ART-35, ART-40)
+      summary: Publish an eligible portfolio artwork (ART-35)
       x-required-roles: [ARTIST]
       tags: [Artworks]
       security:
@@ -1003,14 +1022,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [authenticityConfirmed, visibility]
+              required: [visibility]
               properties:
-                authenticityConfirmed:
-                  type: boolean
-                  example: true
                 visibility:
                   type: string
                   enum: [PUBLIC, UNLISTED]
+                  description: Portfolio visibility; does not change sale availability or auction participation.
       responses:
         "200":
           description: Artwork published
@@ -1024,6 +1041,140 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /artworks/{artworkId}/submissions:
+    post:
+      summary: Submit published artwork to an auction or curated exhibition (ART-36)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateArtworkSubmissionRequest"
+      responses:
+        "201":
+          description: Submission record created with PENDING review status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkSubmission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /artworks/submissions/mine:
+    get:
+      summary: List the caller's artwork submissions and review statuses (ART-36)
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: The caller's submissions, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtworkSubmission"
+
+  /artworks/submissions/review:
+    get:
+      summary: List artwork submissions for review (ART-36)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED]
+      responses:
+        "200":
+          description: Matching artwork submissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtworkSubmission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artworks/submissions/{submissionId}/approve:
+    post:
+      summary: Approve an artwork submission (ART-36)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: submissionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArtworkSubmissionDecisionRequest"
+      responses:
+        "200":
+          description: Submission approved; portfolio publication remains unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkSubmission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /artworks/submissions/{submissionId}/reject:
+    post:
+      summary: Reject an artwork submission (ART-36)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: submissionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArtworkSubmissionDecisionRequest"
+      responses:
+        "200":
+          description: Submission rejected; portfolio publication remains unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkSubmission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /artworks/{artworkId}/archive:
     post:
@@ -1060,6 +1211,91 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /artworks/{artworkId}/authenticity-declaration:
+    put:
+      summary: Add or update an artist-provided authenticity declaration (ART-40)
+      description: The declaration is explicitly not an independent authenticity verification.
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthenticityDeclarationRequest"
+      responses:
+        "200":
+          description: Artist-provided declaration saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /artworks/{artworkId}/status-history:
+    get:
+      summary: View status changes for an owned artwork (ART-40)
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      responses:
+        "200":
+          description: Chronological artwork status history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ArtworkStatusHistory"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artworks/{artworkId}/sale-availability:
+    put:
+      summary: Change sale availability independently from portfolio and auction status (ART-40)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [AVAILABLE, RESERVED, SOLD]
+                reason: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Sale availability changed and added to artwork status history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /artworks/{artworkId}/media:
     post:
@@ -1251,7 +1487,8 @@ paths:
 
   /commissions/{commissionId}:
     get:
-      summary: Retrieve commission details and milestones (ART-45)
+      summary: Retrieve commission details and progress history (FR-COM-005)
+      description: Only the buyer and assigned artist may retrieve commission details and chronological history.
       tags: [Sales]
       security:
         - CookieAuth: []
@@ -1259,18 +1496,25 @@ paths:
         - $ref: "#/components/parameters/CommissionId"
       responses:
         "200":
-          description: Commission details
+          description: Commission details and progress history
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CommissionResponse"
+                $ref: "#/components/schemas/CommissionDetailResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     patch:
-      summary: Propose terms, accept agreement, update milestone progress, or cancel (ART-44, ART-45)
+      summary: Update commission terms, progress, cancellation, or completion (FR-COM-005)
       description: >
+        Supports artist term proposals and progress updates, buyer acceptance,
+        mutual cancellation requests and decisions, and two-step completion.
+        Cancellation is final only after the other participant accepts.
+        Completion requires artist submission followed by buyer confirmation.
+        This workflow records commission progress only; it does not process payments.
         [ART-118 Open Policy Flag]: Record team rule for unresolved commissions if either
         participant's account/artist role is later suspended.
       tags: [Sales]
@@ -1297,9 +1541,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-
   /artworks/{artworkId}/reservations:
     post:
       summary: Manually reserve an artwork for an identified buyer (ART-4, FR-COM-006)
@@ -2609,6 +2854,39 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /admin/artworks/{artworkId}/restriction:
+    put:
+      summary: Set or clear an administrative restriction on an artwork (ART-9, ART-39)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [restricted]
+              properties:
+                restricted: { type: boolean }
+                reason: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: Administrative restriction updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtworkDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /admin/reports:
     get:
       summary: View moderation report queue (ART-84)
@@ -2719,6 +2997,138 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /artworks/{artworkId}/sensitive-changes:
+    post:
+      summary: Request review of a primary image, ownership, provenance or authenticity change (ART-38)
+      x-required-roles: [ARTIST]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArtworkId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SensitiveArtworkChangeRequest"
+      responses:
+        "201":
+          description: Pending change request; current artwork values remain unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensitiveArtworkChange"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /artworks/sensitive-changes/mine:
+    get:
+      summary: List the caller's sensitive artwork change requests (ART-38)
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: The caller's requests and their review decisions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensitiveArtworkChange"
+
+  /artworks/sensitive-changes/review:
+    get:
+      summary: List sensitive artwork changes for review (ART-38)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED]
+      responses:
+        "200":
+          description: Matching change requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensitiveArtworkChange"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /artworks/sensitive-changes/{changeId}/approve:
+    post:
+      summary: Approve a sensitive artwork change (ART-38)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: changeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SensitiveArtworkDecisionRequest"
+      responses:
+        "200":
+          description: Change approved and applied to the artwork
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensitiveArtworkChange"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /artworks/sensitive-changes/{changeId}/reject:
+    post:
+      summary: Reject a sensitive artwork change (ART-38)
+      x-required-roles: [ADMIN]
+      tags: [Artworks]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: changeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SensitiveArtworkDecisionRequest"
+      responses:
+        "200":
+          description: Change rejected; current artwork values remain unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SensitiveArtworkChange"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /privacy/export:
     post:
@@ -3463,6 +3873,37 @@ components:
             type: string
             maxLength: 40
 
+    UpdateArtworkMetadataRequest:
+      type: object
+      required: [title, medium, dimensions]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 2500
+        tags:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+        medium:
+          type: string
+          minLength: 1
+          maxLength: 80
+        dimensions:
+          type: string
+          minLength: 1
+          maxLength: 80
+        creationDate:
+          type: string
+          format: date
+          description: Optional exact creation date; cannot be in the future.
+
     ArtworkSummary:
       type: object
       required: [id, title, artistId, artistName, imageUrl, medium, dimensions, year, priceEtb, status]
@@ -3513,12 +3954,54 @@ components:
               enum: [PUBLIC, UNLISTED, PRIVATE]
             authenticityConfirmed:
               type: boolean
+            authenticityDeclaration:
+              type: string
+              description: Artist-provided text; not independently verified.
+            authenticityDeclarationSource:
+              type: string
+              enum: [ARTIST_PROVIDED_NOT_INDEPENDENTLY_VERIFIED]
+            authenticityEvidenceUrl:
+              type: string
+              maxLength: 500
+            portfolioVisibility:
+              type: string
+              enum: [PUBLIC, UNLISTED, PRIVATE]
+            saleAvailabilityStatus:
+              type: string
+              description: Commercial availability; independent from portfolio and auction states.
+            auctionParticipationStatus:
+              type: string
+              enum: [NOT_SUBMITTED, PENDING_REVIEW, APPROVED, REJECTED, SCHEDULED, ACTIVE, CLOSED, CANCELLED]
             createdAt:
               type: string
               format: date-time
             updatedAt:
               type: string
               format: date-time
+
+    AuthenticityDeclarationRequest:
+      type: object
+      required: [declaration]
+      properties:
+        declaration:
+          type: string
+          minLength: 1
+          maxLength: 2500
+        evidenceUrl:
+          type: string
+          maxLength: 500
+
+    ArtworkStatusHistory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        artworkId: { type: string, format: uuid }
+        dimension: { type: string }
+        previousValue: { type: string, nullable: true }
+        newValue: { type: string }
+        actorId: { type: string, format: uuid }
+        reason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
             creationDate:
               type: string
               format: date
@@ -3543,6 +4026,47 @@ components:
           type: integer
         totalPages:
           type: integer
+
+    CreateArtworkSubmissionRequest:
+      type: object
+      required: [type, targetReference, details]
+      properties:
+        type:
+          type: string
+          enum: [AUCTION, CURATED_EXHIBITION]
+        targetReference:
+          type: string
+          minLength: 1
+          maxLength: 160
+          format: uuid
+        details:
+          type: string
+          minLength: 1
+          maxLength: 2500
+
+    ArtworkSubmissionDecisionRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    ArtworkSubmission:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        artworkId: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        type: { type: string, enum: [AUCTION, CURATED_EXHIBITION] }
+        targetReference: { type: string }
+        details: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+        reviewerId: { type: string, format: uuid, nullable: true }
+        decisionNote: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time, nullable: true }
 
     DiscoverySearchPage:
       type: object
@@ -3645,6 +4169,46 @@ components:
           minLength: 5
           maxLength: 2000
           example: I would like to know more about your artwork.
+    SensitiveArtworkChangeRequest:
+      type: object
+      required: [changeType, requestedValue, evidenceReference]
+      properties:
+        changeType:
+          type: string
+          enum: [PRIMARY_IMAGE, OWNERSHIP, PROVENANCE, AUTHENTICITY]
+        requestedValue:
+          type: string
+          minLength: 1
+          maxLength: 2500
+        evidenceReference:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    SensitiveArtworkDecisionRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    SensitiveArtworkChange:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        artworkId: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        changeType: { type: string, enum: [PRIMARY_IMAGE, OWNERSHIP, PROVENANCE, AUTHENTICITY] }
+        requestedValue: { type: string }
+        evidenceReference: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+        reviewerId: { type: string, format: uuid, nullable: true }
+        decisionNote: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time, nullable: true }
+
     CreateCommissionRequest:
       type: object
       required: [artistId, brief, budgetEtb]
@@ -3670,17 +4234,28 @@ components:
       properties:
         action:
           type: string
-          enum: [PROPOSE_TERMS, ACCEPT, UPDATE_PROGRESS, CANCEL]
+          enum:
+            - PROPOSE_TERMS
+            - ACCEPT
+            - UPDATE_PROGRESS
+            - REQUEST_CANCELLATION
+            - ACCEPT_CANCELLATION
+            - REJECT_CANCELLATION
+            - MARK_COMPLETED
+            - CONFIRM_COMPLETION
         proposedPriceEtb:
           type: number
           minimum: 100
         progressNote:
           type: string
           maxLength: 1000
+        cancellationReason:
+          type: string
+          maxLength: 1000
 
     CommissionResponse:
       type: object
-      required: [id, buyerId, artistId, status, budgetEtb, updatedAt]
+      required: [id, buyerId, artistId, brief, budgetEtb, status, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -3691,17 +4266,70 @@ components:
         artistId:
           type: string
           format: uuid
-        status:
+        brief:
           type: string
-          enum: [REQUESTED, PROPOSED, AGREED, IN_PROGRESS, COMPLETED, CANCELLED]
         budgetEtb:
           type: number
+        targetDate:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: string
+          enum:
+            - REQUESTED
+            - PROPOSED
+            - AGREED
+            - IN_PROGRESS
+            - CANCELLATION_REQUESTED
+            - AWAITING_BUYER_CONFIRMATION
+            - COMPLETED
+            - CANCELLED
         proposedPriceEtb:
           type: number
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
         updatedAt:
           type: string
           format: date-time
 
+    CommissionDetailResponse:
+      type: object
+      required: [commission, history]
+      properties:
+        commission:
+          $ref: "#/components/schemas/CommissionResponse"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommissionHistoryResponse"
+
+    CommissionHistoryResponse:
+      type: object
+      required: [id, actorId, eventType, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        actorId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+        previousStatus:
+          type: string
+          nullable: true
+        newStatus:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
     CommissionPage:
       type: object
       required: [items, page, size, totalElements, totalPages]

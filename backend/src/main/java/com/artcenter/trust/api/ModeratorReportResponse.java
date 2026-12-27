@@ -17,7 +17,11 @@ public record ModeratorReportResponse(
         String explanation,
         ReportStatus status,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        UUID decisionModeratorId,
+        com.artcenter.trust.domain.ModerationAction decisionAction,
+        String decisionReason,
+        Instant decidedAt
 ) {
     public static ModeratorReportResponse from(Report report) {
         return new ModeratorReportResponse(
@@ -29,7 +33,11 @@ public record ModeratorReportResponse(
                 report.getExplanation(),
                 report.getStatus(),
                 report.getCreatedAt(),
-                report.getUpdatedAt()
-        );
+                report.getUpdatedAt(),
+                report.getDecisionModeratorId(),
+                report.getDecisionAction(),
+                report.getDecisionReason(),
+                report.getDecidedAt()
+                        );
     }
 }

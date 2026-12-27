@@ -103,6 +103,14 @@ public class ArtworkInquiryService {
                 );
             }
 
+            if (artwork.isModerationRestricted()) {
+                throw new DomainException(
+                        HttpStatus.FORBIDDEN,
+                        "ARTWORK_MODERATION_RESTRICTED",
+                        "This artwork is restricted by moderation."
+                );
+                }
+
             if (artwork.getLifecycleState() != LifecycleState.PUBLISHED) {
                 throw new DomainException(
                         HttpStatus.CONFLICT,

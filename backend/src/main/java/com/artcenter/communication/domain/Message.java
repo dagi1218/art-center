@@ -29,6 +29,9 @@ public class Message {
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;
 
+    @Column(name = "moderation_hidden", nullable = false)
+    private boolean moderationHidden = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -65,6 +68,14 @@ public class Message {
 
     public String getContent() {
         return content;
+    }
+
+    public boolean isModerationHidden() {
+        return moderationHidden;
+    }
+
+    public void hideForModeration() {
+        this.moderationHidden = true;
     }
 
     public Instant getCreatedAt() {

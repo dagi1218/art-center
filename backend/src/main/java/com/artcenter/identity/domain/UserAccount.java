@@ -121,6 +121,14 @@ public class UserAccount {
         this.passwordHash = passwordHash;
     }
 
+    public void suspendForModeration() {
+        if ("DEACTIVATED".equalsIgnoreCase(accountStatus)) {
+            throw new IllegalStateException("A deactivated account cannot be suspended.");
+        }
+
+        this.accountStatus = "SUSPENDED";
+    }
+
     public String getFirstName() {
         return firstName;
     }

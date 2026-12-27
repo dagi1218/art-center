@@ -5,6 +5,9 @@ import com.artcenter.auction.api.BidResponse;
 import com.artcenter.auction.api.PlaceBidRequest;
 import com.artcenter.auction.api.PublicBidResponse;
 import com.artcenter.auction.domain.BidStatus;
+import com.artcenter.auction.api.BuyNowResponse;
+import com.artcenter.auction.domain.AuctionOutcome;
+import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
 import com.artcenter.common.exception.DomainException;
@@ -70,6 +73,9 @@ class BidServiceIntegrationTest {
 
     @Autowired
     private BidService bidService;
+
+    @Autowired
+    private BuyNowService buyNowService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -526,5 +532,129 @@ class BidServiceIntegrationTest {
             executor.shutdownNow();
         }
     }
+
+    @Test
+     void buyNowAfterBidClosesAuctionAndOverridesPendingBidOutcome() {
+        // Arrange: enable buy-now for this auction.
+        jdbcTemplate.update(
+                "UPDATE auctions SET buy_now_price = 5000 WHERE id = ?",
+                auctionId
+        );
+
+        // Act 1: place a valid bid.
+        bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1000")),
+                UUID.randomUUID()
+        );
+
+        // Confirm the bid remains in the database.
+        Integer bidCountBeforeBuyNow = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM auction_bids WHERE auction_id = ?",
+                Integer.class,
+                auctionId
+        );
+
+        assertThat(bidCountBeforeBuyNow).isEqualTo(1);
+
+        // Act 2: select buy-now while the auction is still active.
+        UUID idempotencyKey = UUID.randomUUID();
+
+        IdempotencyResult<BuyNowResponse> result =
+                buyNowService.buyNow(auctionId, idempotencyKey);
+
+        BuyNowResponse response = result.body();
+
+        // Assert: buy-now is the final outcome.
+        assertThat(result.status()).isEqualTo(200);
+        assertThat(response.outcome()).isEqualTo(AuctionOutcome.BUY_NOW);
+        assertThat(response.buyerId()).isEqualTo(buyerOneId);
+        assertThat(response.amount()).isEqualByComparingTo("5000");
+        assertThat(response.replayed()).isFalse();
+
+        // Assert: auction is closed with the buy-now winner.
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM auctions WHERE id = ?",
+                String.class,
+                auctionId
+        )).isEqualTo(AuctionStatus.CLOSED.name());
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT outcome FROM auctions WHERE id = ?",
+                String.class,
+                auctionId
+        )).isEqualTo(AuctionOutcome.BUY_NOW.name());
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT winner_id FROM auctions WHERE id = ?",
+                UUID.class,
+                auctionId
+        )).isEqualTo(buyerOneId);
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT winning_amount FROM auctions WHERE id = ?",
+                BigDecimal.class,
+                auctionId
+        )).isEqualByComparingTo("5000");
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT winning_bid_id FROM auctions WHERE id = ?",
+                UUID.class,
+                auctionId
+        )).isNull();
+
+        // Assert: the original bid is retained as historical data.
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM auction_bids WHERE auction_id = ?",
+                Integer.class,
+                auctionId
+        )).isEqualTo(1);
+
+        // Assert: artwork is reserved, not marked as sold.
+        UUID artworkId = jdbcTemplate.queryForObject(
+                "SELECT artwork_id FROM auctions WHERE id = ?",
+                UUID.class,
+                auctionId
+        );
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT commercial_status FROM artworks WHERE id = ?",
+                String.class,
+                artworkId
+        )).isEqualTo("Reserved");
+    }
+
+    @Test
+     void bidAfterBuyNowIsRejected() {
+        // Arrange
+        jdbcTemplate.update(
+                "UPDATE auctions SET buy_now_price = 5000 WHERE id = ?",
+                auctionId
+        );
+
+        // Act: buy-now closes the auction first.
+        buyNowService.buyNow(auctionId, UUID.randomUUID());
+
+        // Assert: subsequent bid is rejected.
+        assertThatThrownBy(() -> bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("1000")),
+                UUID.randomUUID()
+        )).isInstanceOf(DomainException.class);
+
+        // Confirm no bid was persisted.
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM auction_bids WHERE auction_id = ?",
+                Integer.class,
+                auctionId
+        )).isZero();
+
+        // Confirm buy-now remains the final outcome.
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT outcome FROM auctions WHERE id = ?",
+                String.class,
+                auctionId
+        )).isEqualTo(AuctionOutcome.BUY_NOW.name());
+     }
 
 }

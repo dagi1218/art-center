@@ -12,4 +12,8 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
     List<Message> findAllByConversation_IdOrderByCreatedAtAscIdAsc(UUID conversationId);
 
     Optional<Message> findFirstByConversation_IdOrderByCreatedAtDescIdDesc(UUID conversationId);
+
+    List<Message> findAllByConversation_IdAndModerationHiddenFalseOrderByCreatedAtAscIdAsc(
+            UUID conversationId
+    );
 }

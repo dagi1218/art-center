@@ -85,7 +85,7 @@ public class MessageService {
         }
 
         return messageRepository
-                .findAllByConversation_IdOrderByCreatedAtAscIdAsc(conversationId)
+                .findAllByConversation_IdAndModerationHiddenFalseOrderByCreatedAtAscIdAsc(conversationId)
                 .stream()
                 .map(this::toResponse)
                 .toList();

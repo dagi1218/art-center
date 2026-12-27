@@ -154,8 +154,9 @@ class MessageServiceTest {
         when(message.getSenderId()).thenReturn(requesterId);
         when(message.getContent()).thenReturn("Hello");
         when(message.getCreatedAt()).thenReturn(createdAt);
-        when(messageRepository.findAllByConversation_IdOrderByCreatedAtAscIdAsc(conversationId))
-                .thenReturn(List.of(message));
+        when(messageRepository
+            .findAllByConversation_IdAndModerationHiddenFalseOrderByCreatedAtAscIdAsc(conversationId))
+            .thenReturn(List.of(message));
 
         List<MessageResponse> result = messageService.getMessages(conversationId, requesterId);
 

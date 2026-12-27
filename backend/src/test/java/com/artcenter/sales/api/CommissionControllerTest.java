@@ -62,6 +62,7 @@ class CommissionControllerTest {
                 new BigDecimal("12000.00"),
                 LocalDate.now().plusDays(30),
                 CommissionStatus.REQUESTED,
+                null,
                 Instant.now(),
                 Instant.now()
         ));

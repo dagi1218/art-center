@@ -9,6 +9,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.ManyToOne;
+import com.artcenter.trust.domain.ModerationAction;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -51,6 +53,19 @@ public class Report {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "decision_moderator_id")
+    private UUID decisionModeratorId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "decision_action", length = 40)
+    private ModerationAction decisionAction;
+
+    @Column(name = "decision_reason", length = 1000)
+    private String decisionReason;
+
+    @Column(name = "decided_at")
+    private Instant decidedAt;
 
     protected Report() {
     }
@@ -116,27 +131,52 @@ public class Report {
     /**
      * Marks a report as resolved.
      */
-    public void resolve() {
+    public void resolve(
+            UUID moderatorId,
+            ModerationAction action,
+            String reason
+    ) {
         if (status != ReportStatus.UNDER_REVIEW) {
             throw new IllegalStateException(
                     "Only reports under review can be resolved."
             );
         }
 
+        recordDecision(moderatorId, action, reason);
         this.status = ReportStatus.RESOLVED;
     }
 
     /**
      * Dismisses a report.
      */
-    public void dismiss() {
+    public void dismiss(UUID moderatorId, String reason) {
         if (status != ReportStatus.UNDER_REVIEW) {
             throw new IllegalStateException(
                     "Only reports under review can be dismissed."
             );
         }
 
+        recordDecision(moderatorId, ModerationAction.NO_ACTION, reason);
         this.status = ReportStatus.DISMISSED;
+    }
+
+    private void recordDecision(
+            UUID moderatorId,
+            ModerationAction action,
+            String reason
+    ) {
+        if (moderatorId == null || action == null
+                || reason == null || reason.isBlank()
+                || reason.trim().length() > 1000) {
+            throw new IllegalArgumentException(
+                    "A moderator, action, and valid decision reason are required."
+            );
+        }
+
+        this.decisionModeratorId = moderatorId;
+        this.decisionAction = action;
+        this.decisionReason = reason.trim();
+        this.decidedAt = Instant.now();
     }
 
     @PrePersist
@@ -199,5 +239,21 @@ public class Report {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public UUID getDecisionModeratorId() {
+        return decisionModeratorId;
+    }
+
+    public ModerationAction getDecisionAction() {
+        return decisionAction;
+    }
+
+    public String getDecisionReason() {
+        return decisionReason;
+    }
+
+    public Instant getDecidedAt() {
+        return decidedAt;
     }
 }
