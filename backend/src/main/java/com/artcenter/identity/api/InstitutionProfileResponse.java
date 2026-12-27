@@ -17,6 +17,7 @@ public record InstitutionProfileResponse(
         String websiteUrl,
         String verificationStatus,
         boolean verifiedPrivilegesEnabled,
+        java.util.List<ProfessionalCredentialBadgeResponse> badges,
         boolean canManage,
         UUID createdById,
         Instant createdAt,
@@ -32,6 +33,8 @@ public record InstitutionProfileResponse(
                 institution.getWebsiteUrl(),
                 institution.getVerificationStatus().name(),
                 institution.isVerified(),
+                institution.isVerified()?java.util.List.of(new ProfessionalCredentialBadgeResponse(
+                        "INSTITUTION","Verified Institution","VERIFIED",ProfessionalCredentialBadgeResponse.SCOPE)):java.util.List.of(),
                 canManage,
                 institution.getCreatedById(),
                 institution.getCreatedAt(),

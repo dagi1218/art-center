@@ -45,6 +45,7 @@ public class ArtistProfileService {
     private final UserAccountRepository userAccountRepository;
     private final UserRoleRepository userRoleRepository;
     private final AuditTrailPort auditTrailPort;
+    private final ProfessionalCredentialBadgeService credentialBadgeService;
 
     public ArtistProfileService(
             CurrentUserPort currentUserPort,
@@ -52,7 +53,8 @@ public class ArtistProfileService {
             ArtistApplicationRepository applicationRepository,
             UserAccountRepository userAccountRepository,
             UserRoleRepository userRoleRepository,
-            AuditTrailPort auditTrailPort
+            AuditTrailPort auditTrailPort,
+            ProfessionalCredentialBadgeService credentialBadgeService
     ) {
         this.currentUserPort = currentUserPort;
         this.profileRepository = profileRepository;
@@ -60,6 +62,7 @@ public class ArtistProfileService {
         this.userAccountRepository = userAccountRepository;
         this.userRoleRepository = userRoleRepository;
         this.auditTrailPort = auditTrailPort;
+        this.credentialBadgeService = credentialBadgeService;
     }
 
     @Transactional(readOnly = true)
@@ -86,14 +89,14 @@ public class ArtistProfileService {
             }
         }
 
-        return ArtistPublicProfileResponse.from(profile, true);
+        return ArtistPublicProfileResponse.from(profile, credentialBadgeService.forUser(artistId));
     }
 
     @Transactional(readOnly = true)
     public ArtistPublicProfileResponse getMyProfile() {
         AuthenticatedUserSummary user = requireApprovedArtist();
         ArtistProfile profile = loadOrDefaultProfile(user.id());
-        return ArtistPublicProfileResponse.from(profile, true);
+        return ArtistPublicProfileResponse.from(profile, credentialBadgeService.forUser(user.id()));
     }
 
     @Transactional(readOnly = true)
@@ -196,7 +199,7 @@ public class ArtistProfileService {
                 "Updated public artist profile and optional commission guidance."
         );
 
-        return ArtistPublicProfileResponse.from(saved, true);
+        return ArtistPublicProfileResponse.from(saved, credentialBadgeService.forUser(user.id()));
     }
 
     @Transactional
@@ -218,7 +221,7 @@ public class ArtistProfileService {
                 "Removed displayed commission rates and disabled open-for-commissions flag."
         );
 
-        return ArtistPublicProfileResponse.from(saved, true);
+        return ArtistPublicProfileResponse.from(saved, credentialBadgeService.forUser(user.id()));
     }
 
     private AuthenticatedUserSummary requireApprovedArtist() {

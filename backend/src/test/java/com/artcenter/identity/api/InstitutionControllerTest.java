@@ -57,6 +57,7 @@ class InstitutionControllerTest {
                 "https://entoto.example.com",
                 "UNVERIFIED",
                 false,
+                List.of(),
                 canManage,
                 UUID.randomUUID(),
                 Instant.now(),

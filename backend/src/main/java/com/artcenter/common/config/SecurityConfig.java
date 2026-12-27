@@ -93,6 +93,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/discovery/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/institutions", "/api/v1/institutions/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artists/me/profile").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/*/badges").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artists/*").permitAll()
                         .requestMatchers(
                                 "/api/v1/health",

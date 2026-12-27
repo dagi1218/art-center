@@ -332,6 +332,30 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /users/{userId}/badges:
+    get:
+      summary: List currently approved professional credential badges (FR-REV-003)
+      description: Returns active artist or curator credentials only when the account, authorization role, and latest application state are valid. Badges describe professional credentials; they do not imply artwork authenticity or transaction reliability.
+      tags: [Identity]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Current professional credentials; empty when none are currently valid
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProfessionalCredentialBadge"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
 
@@ -3717,7 +3741,7 @@ components:
 
     InstitutionProfile:
       type: object
-      required: [id, name, institutionType, location, description, verificationStatus, verifiedPrivilegesEnabled, canManage]
+      required: [id, name, institutionType, location, description, verificationStatus, verifiedPrivilegesEnabled, badges, canManage]
       properties:
         id:
           type: string
@@ -3739,6 +3763,10 @@ components:
           enum: [UNVERIFIED, PENDING, VERIFIED, REVOKED]
         verifiedPrivilegesEnabled:
           type: boolean
+        badges:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfessionalCredentialBadge"
         canManage:
           type: boolean
         createdById:
@@ -3777,7 +3805,7 @@ components:
 
     ArtistPublicProfile:
       type: object
-      required: [artistId, displayName, verifiedArtist, openForCommissions]
+      required: [artistId, displayName, verifiedArtist, badges, openForCommissions]
       properties:
         artistId:
           type: string
@@ -3803,6 +3831,11 @@ components:
             type: string
         verifiedArtist:
           type: boolean
+          description: Compatibility flag true only when the artist credential badge is currently valid.
+        badges:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfessionalCredentialBadge"
         openForCommissions:
           type: boolean
         startingCommissionEtb:
@@ -3826,6 +3859,23 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    ProfessionalCredentialBadge:
+      type: object
+      required: [category, label, credentialStatus, scope]
+      properties:
+        category:
+          type: string
+          enum: [ARTIST, CURATOR, INSTITUTION]
+        label:
+          type: string
+          example: Verified Artist
+        credentialStatus:
+          type: string
+          enum: [APPROVED, VERIFIED]
+        scope:
+          type: string
+          description: Clarifies that a badge does not verify artwork authenticity or transaction reliability.
 
     UpdateArtistProfileRequest:
       type: object

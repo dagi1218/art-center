@@ -51,6 +51,8 @@ class ArtistProfileServiceTest {
     private UserRoleRepository userRoleRepository;
     @Mock
     private AuditTrailPort auditTrailPort;
+    @Mock
+    private ProfessionalCredentialBadgeService credentialBadgeService;
 
     private ArtistProfileService service;
 
@@ -62,7 +64,8 @@ class ArtistProfileServiceTest {
                 applicationRepository,
                 userAccountRepository,
                 userRoleRepository,
-                auditTrailPort
+                auditTrailPort,
+                credentialBadgeService
         );
     }
 
@@ -114,6 +117,8 @@ class ArtistProfileServiceTest {
         );
         when(applicationRepository.findByApplicantIdAndStatus(artistId, ApplicationStatus.APPROVED))
                 .thenReturn(Optional.of(approvedApp));
+        when(credentialBadgeService.forUser(artistId)).thenReturn(List.of(new com.artcenter.identity.api.ProfessionalCredentialBadgeResponse(
+                "ARTIST","Verified Artist","APPROVED",com.artcenter.identity.api.ProfessionalCredentialBadgeResponse.SCOPE)));
 
         ArtistPublicProfileResponse response = service.getPublicProfile(artistId);
 

@@ -22,6 +22,7 @@ public record ArtistPublicProfileResponse(
         List<String> socialLinks,
         List<String> portfolioUrls,
         boolean verifiedArtist,
+        List<ProfessionalCredentialBadgeResponse> badges,
         boolean openForCommissions,
         BigDecimal startingCommissionEtb,
         String commissionRatesNote,
@@ -35,7 +36,7 @@ public record ArtistPublicProfileResponse(
             "Displayed commission rates are informational starting points only, not binding offers. "
                     + "Final price and terms are established through the commission proposal workflow.";
 
-    public static ArtistPublicProfileResponse from(ArtistProfile profile, boolean verifiedArtist) {
+    public static ArtistPublicProfileResponse from(ArtistProfile profile, List<ProfessionalCredentialBadgeResponse> badges) {
         return new ArtistPublicProfileResponse(
                 profile.getUserId(),
                 profile.getDisplayName(),
@@ -46,7 +47,8 @@ public record ArtistPublicProfileResponse(
                 profile.getWebsiteUrl(),
                 profile.getSocialLinks(),
                 profile.getPortfolioUrls(),
-                verifiedArtist,
+                badges.stream().anyMatch(badge -> badge.category().equals("ARTIST")),
+                List.copyOf(badges),
                 profile.isOpenForCommissions(),
                 profile.getStartingCommissionEtb(),
                 profile.getCommissionRatesNote(),
@@ -56,5 +58,11 @@ public record ArtistPublicProfileResponse(
                 null,
                 profile.getUpdatedAt()
         );
+    }
+
+    public static ArtistPublicProfileResponse from(ArtistProfile profile, boolean verifiedArtist) {
+        List<ProfessionalCredentialBadgeResponse> badges=verifiedArtist?List.of(new ProfessionalCredentialBadgeResponse(
+                "ARTIST","Verified Artist","APPROVED",ProfessionalCredentialBadgeResponse.SCOPE)):List.of();
+        return from(profile,badges);
     }
 }

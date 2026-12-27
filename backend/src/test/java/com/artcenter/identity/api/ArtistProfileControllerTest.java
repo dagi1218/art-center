@@ -47,6 +47,7 @@ class ArtistProfileControllerTest {
                 List.of("https://instagram.com/selam"),
                 List.of("https://selam.art/work1"),
                 true,
+                List.of(new ProfessionalCredentialBadgeResponse("ARTIST","Verified Artist","APPROVED",ProfessionalCredentialBadgeResponse.SCOPE)),
                 openForCommissions,
                 openForCommissions ? new BigDecimal("18000") : null,
                 openForCommissions ? "Informational starting rates." : null,
