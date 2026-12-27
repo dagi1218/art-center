@@ -28,6 +28,12 @@ public class ArtworkPortfolioController {
     @Operation(summary = "List the caller's artworks for portfolio management (ART-35)")
     public List<ArtworkResponse> myArtworks() { return service.myArtworks(); }
 
+    @GetMapping("/{artworkId}")
+    @Operation(summary = "View a published public artwork (or owner/admin view)")
+    public ArtworkResponse getArtwork(@PathVariable UUID artworkId) {
+        return service.getArtwork(artworkId);
+    }
+
     @PatchMapping("/{artworkId}")
     @Operation(summary = "Edit ordinary artwork metadata (ART-35)")
     public ArtworkResponse updateMetadata(@PathVariable UUID artworkId,

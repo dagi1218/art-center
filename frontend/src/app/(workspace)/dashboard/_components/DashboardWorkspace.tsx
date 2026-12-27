@@ -1,26 +1,77 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api/client";
+import type { UserProfile } from "@/types/api";
+import { AccountProfilePanel } from "./AccountProfilePanel";
 import { ArtistApplicationReviewPanel } from "./ArtistApplicationReviewPanel";
 import { ArtistArtworkManagementPanel } from "./ArtistArtworkManagementPanel";
 import { ArtistInvitationsPanel } from "./ArtistInvitationsPanel";
 import { ArtistProfileEditorPanel } from "./ArtistProfileEditorPanel";
+import { CommissionsPanel } from "./CommissionsPanel";
 import { InstitutionProfilesPanel } from "./InstitutionProfilesPanel";
+import { ModerationQueuePanel } from "./ModerationQueuePanel";
 import { NotificationInboxPanel } from "./NotificationInboxPanel";
 import { PendingArtistWorkspacePanel } from "./PendingArtistWorkspacePanel";
+import { PreferencesPanel } from "./PreferencesPanel";
 
 type DashboardTab =
+  | "account"
   | "pending-workspace"
   | "artist-profile"
   | "artworks"
-  | "artist-reviews"
-  | "institutions"
+  | "commissions"
   | "notifications"
+  | "preferences"
+  | "institutions"
+  | "artist-reviews"
+  | "moderation"
   | "invitations";
 
+interface TabDef {
+  id: DashboardTab;
+  label: string;
+  requiresRole?: "ARTIST" | "ADMIN";
+}
+
+const ALL_TABS: TabDef[] = [
+  { id: "account", label: "Account Profile" },
+  { id: "commissions", label: "Commissions" },
+  { id: "notifications", label: "Notifications" },
+  { id: "preferences", label: "Preferences" },
+  { id: "pending-workspace", label: "Pending Artist Workspace" },
+  { id: "artworks", label: "Artwork Portfolio", requiresRole: "ARTIST" },
+  { id: "artist-profile", label: "Artist Profile", requiresRole: "ARTIST" },
+  { id: "institutions", label: "Institutional Profiles" },
+  { id: "artist-reviews", label: "Artist Reviews", requiresRole: "ADMIN" },
+  { id: "moderation", label: "Moderation Queue", requiresRole: "ADMIN" },
+  { id: "invitations", label: "Onboarding Invitations", requiresRole: "ADMIN" },
+];
+
 export function DashboardWorkspace() {
-  const [activeTab, setActiveTab] = useState<DashboardTab>("pending-workspace");
+  const [activeTab, setActiveTab] = useState<DashboardTab>("account");
+  const [user, setUser] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<UserProfile>("/api/v1/auth/me")
+      .then((profile) => {
+        if (active) setUser(profile);
+      })
+      .catch(() => {
+        // Keep default tabs visible so panels render clean sign-in prompts.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const visibleTabs = user
+    ? ALL_TABS.filter((tab) => !tab.requiresRole || user.roles.includes(tab.requiresRole))
+    : ALL_TABS;
+
+  const currentTab = visibleTabs.some((t) => t.id === activeTab) ? activeTab : "account";
 
   return (
     <main className="pt-[110px] pb-24 mx-auto max-w-[1440px] px-5 md:px-10 min-h-[75vh] space-y-10">
@@ -31,97 +82,58 @@ export function DashboardWorkspace() {
             Role-based dashboard
           </h1>
           <p className="mt-3 max-w-2xl opacity-75 text-lg leading-relaxed">
-            Manage pending artist staging drafts, applicant dossier updates, and onboarding
-            invitations within your authorized role boundary.
+            Manage your account, commissions, notifications, preferences, artworks, and
+            administrative queues within your authorized role boundary.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Link href="/apply" className="btn btn-ink">
-            Artist application
+          <Link href="/messages" className="btn btn-ink">
+            Messages
           </Link>
-          <Link href="/studio" className="btn btn-line">
-            Studio
+          <Link href="/apply" className="btn btn-line">
+            Apply
           </Link>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b rule pb-4" role="tablist" aria-label="Dashboard sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "artworks"}
-          onClick={() => setActiveTab("artworks")}
-          className={activeTab === "artworks" ? "btn btn-ink" : "btn btn-line"}
-        >
-          Artwork portfolio
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "pending-workspace"}
-          onClick={() => setActiveTab("pending-workspace")}
-          className={activeTab === "pending-workspace" ? "btn btn-ink" : "btn btn-line"}
-        >
-          Pending Artist Workspace
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "artist-profile"}
-          onClick={() => setActiveTab("artist-profile")}
-          className={activeTab === "artist-profile" ? "btn btn-ink" : "btn btn-line"}
-        >
-          Artist Profile
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "artist-reviews"}
-          onClick={() => setActiveTab("artist-reviews")}
-          className={activeTab === "artist-reviews" ? "btn btn-ink" : "btn btn-line"}
-        >
-          Artist Reviews
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "institutions"}
-          onClick={() => setActiveTab("institutions")}
-          className={activeTab === "institutions" ? "btn btn-ink" : "btn btn-line"}
-        >
-          Institutional Profiles
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "notifications"}
-          onClick={() => setActiveTab("notifications")}
-          className={activeTab === "notifications" ? "btn btn-ink" : "btn btn-line"}
-        >
-          Notification Inbox
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "invitations"}
-          onClick={() => setActiveTab("invitations")}
-          className={activeTab === "invitations" ? "btn btn-ink" : "btn btn-line"}
-        >
-          Onboarding Invitations
-        </button>
+      <div
+        className="flex flex-wrap gap-2 border-b rule pb-4"
+        role="tablist"
+        aria-label="Dashboard sections"
+      >
+        {visibleTabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={currentTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={currentTab === tab.id ? "btn btn-ink" : "btn btn-line"}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      {activeTab === "pending-workspace" ? (
+      {currentTab === "account" ? (
+        <AccountProfilePanel />
+      ) : currentTab === "pending-workspace" ? (
         <PendingArtistWorkspacePanel />
-      ) : activeTab === "artworks" ? (
+      ) : currentTab === "artworks" ? (
         <ArtistArtworkManagementPanel />
-      ) : activeTab === "artist-profile" ? (
+      ) : currentTab === "artist-profile" ? (
         <ArtistProfileEditorPanel />
-      ) : activeTab === "artist-reviews" ? (
+      ) : currentTab === "commissions" ? (
+        <CommissionsPanel />
+      ) : currentTab === "preferences" ? (
+        <PreferencesPanel />
+      ) : currentTab === "artist-reviews" ? (
         <ArtistApplicationReviewPanel />
-      ) : activeTab === "institutions" ? (
+      ) : currentTab === "moderation" ? (
+        <ModerationQueuePanel />
+      ) : currentTab === "institutions" ? (
         <InstitutionProfilesPanel />
-      ) : activeTab === "notifications" ? (
+      ) : currentTab === "notifications" ? (
         <NotificationInboxPanel />
       ) : (
         <ArtistInvitationsPanel />
