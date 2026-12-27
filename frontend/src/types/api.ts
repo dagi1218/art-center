@@ -506,3 +506,54 @@ export interface ArtworkReservationResponse {
   releasedAt?: string | null;
   releaseReason?: string | null;
 }
+
+export type AuctionStatus =
+  | "PENDING_REVIEW"
+  | "APPROVED"
+  | "REJECTED"
+  | "SCHEDULED"
+  | "ACTIVE"
+  | "CLOSED"
+  | "CANCELLED";
+
+export type BidStatus = "ACTIVE" | "WITHDRAWN";
+
+export interface AuctionResponse {
+  id: string;
+  artworkId: string;
+  artistId: string;
+  startingPrice: number;
+  reservePrice?: number | null;
+  buyNowPrice?: number | null;
+  bidIncrement: number;
+  startsAt: string;
+  endsAt: string;
+  status: AuctionStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicBidResponse {
+  id: string;
+  amount: number;
+  createdAt: string;
+  status: BidStatus;
+}
+
+export interface BidResponse {
+  id: string;
+  auctionId: string;
+  amount: number;
+  createdAt: string;
+  replayed: boolean;
+}
+
+export interface BuyNowResponse {
+  auctionId: string;
+  artworkId: string;
+  buyerId: string;
+  amount: number;
+  outcome: string;
+  closedAt: string;
+  replayed: boolean;
+}
