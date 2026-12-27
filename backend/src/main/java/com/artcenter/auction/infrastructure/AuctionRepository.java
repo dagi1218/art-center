@@ -45,4 +45,6 @@ public interface AuctionRepository extends JpaRepository<Auction, UUID> {
             AuctionStatus status,
             Instant currentTime
     );
+
+    List<Auction> findByStatusInOrderByStartsAtAsc(List<AuctionStatus> statuses);
 }

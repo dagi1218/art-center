@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -522,5 +523,24 @@ class AuctionServiceTest {
         verify(auctionRepository, never()).save(any());
     }
 
+    @Test
+    void listPublicAuctionsAndDetailRedactReservePriceForAnonymousCaller() {
+        Auction active = createPendingAuction();
+        active.approve();
+        active.activate();
+        when(currentUserPort.findCurrentUser()).thenReturn(Optional.empty());
+        when(auctionRepository.findByStatusInOrderByStartsAtAsc(
+                List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE, AuctionStatus.CLOSED)
+        )).thenReturn(List.of(active));
+        when(auctionRepository.findById(active.getId())).thenReturn(Optional.of(active));
+
+        var list = auctionService.listPublicAuctions(null);
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0).reservePrice()).isNull();
+
+        var detail = auctionService.getAuctionById(active.getId());
+        assertThat(detail.reservePrice()).isNull();
+        assertThat(detail.startingPrice()).isEqualByComparingTo("100.00");
+    }
 
 }

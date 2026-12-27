@@ -42,7 +42,7 @@ class ArtworkPortfolioServiceTest {
     @BeforeEach
     void setUp() {
         service = new ArtworkPortfolioService(artworks, currentUser, auditTrail);
-        when(currentUser.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(
+        org.mockito.Mockito.lenient().when(currentUser.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(
                 artistId, "artist@example.com", true, true, "ACTIVE", Set.of("ARTIST")));
     }
 
@@ -88,6 +88,22 @@ class ArtworkPortfolioServiceTest {
         assertThat(response.status()).isEqualTo("Available");
         verify(auditTrail).record(artistId, "ARTWORK_PUBLISHED", "ARTWORK", artworkId.toString(),
                 "DRAFT/PRIVATE", "PUBLISHED/UNLISTED", "Artist published portfolio artwork.");
+    }
+
+    @Test
+    void publicArtworkVisibleToAnonymousWhilePrivateDraftIsHidden() {
+        Artwork draft = artwork();
+        when(artworks.findById(artworkId)).thenReturn(Optional.of(draft));
+        when(currentUser.findCurrentUser()).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getArtwork(artworkId))
+                .isInstanceOf(DomainException.class)
+                .satisfies(error -> assertThat(((DomainException) error).getCode()).isEqualTo("ARTWORK_NOT_FOUND"));
+
+        draft.publish(Visibility.PUBLIC);
+        var response = service.getArtwork(artworkId);
+        assertThat(response.id()).isEqualTo(artworkId);
+        assertThat(response.visibility()).isEqualTo(Visibility.PUBLIC.name());
     }
 
     private Artwork artwork() {

@@ -21,11 +21,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
 @Transactional
 public class AuctionService {
+
+    private static final List<AuctionStatus> PUBLIC_AUCTION_STATUSES = List.of(
+            AuctionStatus.SCHEDULED,
+            AuctionStatus.ACTIVE,
+            AuctionStatus.CLOSED
+    );
 
     private final AuctionRepository auctionRepository;
     private final ArtworkRepository artworkRepository;
@@ -56,6 +65,71 @@ public class AuctionService {
                         || auction.getStatus() == AuctionStatus.SCHEDULED
                         || auction.getStatus() == AuctionStatus.ACTIVE)
                 .orElse(false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuctionResponse> listPublicAuctions(String statusFilter) {
+        Optional<AuthenticatedUserSummary> caller = currentUserPort.findCurrentUser();
+        boolean isAdmin = caller.map(u -> u.hasRole("ADMIN")).orElse(false);
+        List<AuctionStatus> statuses;
+        if (statusFilter == null || statusFilter.isBlank()) {
+            statuses = PUBLIC_AUCTION_STATUSES;
+        } else {
+            AuctionStatus parsed;
+            try {
+                parsed = AuctionStatus.valueOf(statusFilter.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ex) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, "INVALID_AUCTION_STATUS", "Unknown auction status filter.");
+            }
+            if (!PUBLIC_AUCTION_STATUSES.contains(parsed) && !isAdmin) {
+                throw new DomainException(HttpStatus.FORBIDDEN, "ADMIN_REQUIRED",
+                        "Administrator access is required to list non-public auctions.");
+            }
+            statuses = List.of(parsed);
+        }
+        return auctionRepository.findByStatusInOrderByStartsAtAsc(statuses).stream()
+                .map(auction -> toSafeResponse(auction, caller))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AuctionResponse getAuctionById(UUID auctionId) {
+        Auction auction = auctionRepository.findById(auctionId)
+                .orElseThrow(() -> new DomainException(
+                        HttpStatus.NOT_FOUND, "AUCTION_NOT_FOUND", "Auction not found."));
+        Optional<AuthenticatedUserSummary> caller = currentUserPort.findCurrentUser();
+        boolean publicStatus = PUBLIC_AUCTION_STATUSES.contains(auction.getStatus())
+                || auction.getStatus() == AuctionStatus.APPROVED;
+        boolean ownerOrAdmin = caller
+                .map(u -> auction.getArtistId().equals(u.id()) || u.hasRole("ADMIN"))
+                .orElse(false);
+        if (!publicStatus && !ownerOrAdmin) {
+            throw new DomainException(HttpStatus.NOT_FOUND, "AUCTION_NOT_FOUND", "Auction not found.");
+        }
+        return toSafeResponse(auction, caller);
+    }
+
+    private AuctionResponse toSafeResponse(Auction auction, Optional<AuthenticatedUserSummary> caller) {
+        boolean canSeeReserve = caller
+                .map(u -> auction.getArtistId().equals(u.id()) || u.hasRole("ADMIN"))
+                .orElse(false);
+        if (canSeeReserve) {
+            return AuctionResponse.from(auction);
+        }
+        return new AuctionResponse(
+                auction.getId(),
+                auction.getArtworkId(),
+                auction.getArtistId(),
+                auction.getStartingPrice(),
+                null,
+                auction.getBuyNowPrice(),
+                auction.getBidIncrement(),
+                auction.getStartsAt(),
+                auction.getEndsAt(),
+                auction.getStatus(),
+                auction.getCreatedAt(),
+                auction.getUpdatedAt()
+        );
     }
 
     public AuctionResponse createAuction(CreateAuctionRequest request) {

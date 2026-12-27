@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -18,6 +19,18 @@ public class AuctionController {
 
     public AuctionController(AuctionService auctionService) {
         this.auctionService = auctionService;
+    }
+
+    @GetMapping
+    public ResponseEntity<List<AuctionResponse>> listAuctions(
+            @RequestParam(required = false) String status
+    ) {
+        return ResponseEntity.ok(auctionService.listPublicAuctions(status));
+    }
+
+    @GetMapping("/{auctionId}")
+    public ResponseEntity<AuctionResponse> getAuction(@PathVariable UUID auctionId) {
+        return ResponseEntity.ok(auctionService.getAuctionById(auctionId));
     }
 
     @PostMapping
