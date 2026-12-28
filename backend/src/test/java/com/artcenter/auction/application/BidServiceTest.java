@@ -9,6 +9,11 @@ import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.artwork.application.ArtworkVisibilityPolicy;
+import com.artcenter.artwork.domain.Artwork;
+import com.artcenter.artwork.domain.LifecycleState;
+import com.artcenter.artwork.domain.Visibility;
+import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.idempotency.application.IdempotencyResult;
 import com.artcenter.common.idempotency.application.IdempotencyService;
@@ -45,6 +50,9 @@ class BidServiceTest {
     private BidRepository bidRepository;
 
     @Mock
+    private ArtworkRepository artworkRepository;
+
+    @Mock
     private CurrentUserPort currentUserPort;
 
     @Mock
@@ -63,10 +71,17 @@ class BidServiceTest {
         bidService = new BidService(
                 auctionRepository,
                 bidRepository,
+                artworkRepository,
                 currentUserPort,
                 eligibilityValidator,
-                idempotencyService
+                idempotencyService,
+                new ArtworkVisibilityPolicy()
         );
+
+        Artwork visibleArtwork = mock(Artwork.class);
+        lenient().when(visibleArtwork.getLifecycleState()).thenReturn(LifecycleState.PUBLISHED);
+        lenient().when(visibleArtwork.getVisibility()).thenReturn(Visibility.PUBLIC);
+        lenient().when(artworkRepository.findById(any())).thenReturn(Optional.of(visibleArtwork));
 
         auctionId = UUID.randomUUID();
 
@@ -366,6 +381,40 @@ class BidServiceTest {
                 UUID.randomUUID()
         )).isInstanceOf(DomainException.class);
 
+        verify(bidRepository, never()).save(any(Bid.class));
+    }
+
+    @Test
+    void shouldRejectBidWhenArtworkIsAdministrativelyRestricted() {
+        Auction auction = createActiveAuction();
+        Artwork restricted = mock(Artwork.class);
+        when(restricted.getLifecycleState()).thenReturn(LifecycleState.PUBLISHED);
+        when(restricted.getVisibility()).thenReturn(Visibility.PUBLIC);
+        when(restricted.isAdministrativelyRestricted()).thenReturn(true);
+
+        when(auctionRepository.findByIdForUpdate(auctionId))
+                .thenReturn(Optional.of(auction));
+        when(artworkRepository.findById(auction.getArtworkId()))
+                .thenReturn(Optional.of(restricted));
+        when(idempotencyService.execute(
+                any(UUID.class),
+                anyString(),
+                any(UUID.class),
+                any(),
+                anyInt(),
+                eq(BidResponse.class),
+                any()
+        )).thenAnswer(invocation -> {
+            Supplier<BidResponse> action = invocation.getArgument(6);
+            return new IdempotencyResult<>(201, action.get(), false);
+        });
+
+        assertThatThrownBy(() -> bidService.placeBid(
+                auctionId,
+                new PlaceBidRequest(new BigDecimal("100.00")),
+                UUID.randomUUID()
+        )).isInstanceOf(DomainException.class)
+                .satisfies(error -> assertThat(((DomainException) error).getCode()).isEqualTo("AUCTION_NOT_FOUND"));
         verify(bidRepository, never()).save(any(Bid.class));
     }
 

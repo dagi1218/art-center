@@ -13,6 +13,7 @@ import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
 import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.artwork.application.ArtworkStatusService;
+import com.artcenter.artwork.application.ArtworkVisibilityPolicy;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -51,6 +53,9 @@ class AuctionServiceTest {
 
     @Mock
     private ArtworkStatusService artworkStatusService;
+
+    @Spy
+    private ArtworkVisibilityPolicy visibilityPolicy = new ArtworkVisibilityPolicy();
 
     @InjectMocks
     private AuctionService auctionService;
@@ -533,6 +538,9 @@ class AuctionServiceTest {
                 List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE, AuctionStatus.CLOSED)
         )).thenReturn(List.of(active));
         when(auctionRepository.findById(active.getId())).thenReturn(Optional.of(active));
+        when(artworkRepository.findById(artworkId)).thenReturn(Optional.of(artwork));
+        when(artwork.getLifecycleState()).thenReturn(LifecycleState.PUBLISHED);
+        when(artwork.getVisibility()).thenReturn(Visibility.PUBLIC);
 
         var list = auctionService.listPublicAuctions(null);
         assertThat(list).hasSize(1);
@@ -541,6 +549,27 @@ class AuctionServiceTest {
         var detail = auctionService.getAuctionById(active.getId());
         assertThat(detail.reservePrice()).isNull();
         assertThat(detail.startingPrice()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void restrictedArtworkAuctionIsHiddenFromAnonymousCallers() {
+        Auction active = createPendingAuction();
+        active.approve();
+        active.activate();
+        when(currentUserPort.findCurrentUser()).thenReturn(Optional.empty());
+        when(auctionRepository.findByStatusInOrderByStartsAtAsc(
+                List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE, AuctionStatus.CLOSED)
+        )).thenReturn(List.of(active));
+        when(auctionRepository.findById(active.getId())).thenReturn(Optional.of(active));
+        when(artworkRepository.findById(artworkId)).thenReturn(Optional.of(artwork));
+        when(artwork.getLifecycleState()).thenReturn(LifecycleState.PUBLISHED);
+        when(artwork.getVisibility()).thenReturn(Visibility.PUBLIC);
+        when(artwork.isAdministrativelyRestricted()).thenReturn(true);
+
+        assertThat(auctionService.listPublicAuctions(null)).isEmpty();
+        assertThatThrownBy(() -> auctionService.getAuctionById(active.getId()))
+                .isInstanceOf(DomainException.class)
+                .satisfies(error -> assertThat(((DomainException) error).getCode()).isEqualTo("AUCTION_NOT_FOUND"));
     }
 
 }
