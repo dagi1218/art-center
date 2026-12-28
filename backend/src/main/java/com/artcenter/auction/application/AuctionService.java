@@ -11,6 +11,7 @@ import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
 import com.artcenter.artwork.domain.AuctionParticipationStatus;
 import com.artcenter.artwork.application.ArtworkStatusService;
+import com.artcenter.artwork.application.ArtworkVisibilityPolicy;
 import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.application.CurrentUserPort;
@@ -41,19 +42,22 @@ public class AuctionService {
     private final CurrentUserPort currentUserPort;
     private final AuctionPricingValidator pricingValidator;
     private final ArtworkStatusService artworkStatusService;
+    private final ArtworkVisibilityPolicy visibilityPolicy;
 
     public AuctionService(
             AuctionRepository auctionRepository,
             ArtworkRepository artworkRepository,
             CurrentUserPort currentUserPort,
             AuctionPricingValidator pricingValidator,
-            ArtworkStatusService artworkStatusService
+            ArtworkStatusService artworkStatusService,
+            ArtworkVisibilityPolicy visibilityPolicy
     ) {
         this.auctionRepository = auctionRepository;
         this.artworkRepository = artworkRepository;
         this.currentUserPort = currentUserPort;
         this.pricingValidator = pricingValidator;
         this.artworkStatusService = artworkStatusService;
+        this.visibilityPolicy = visibilityPolicy;
     }
 
     /** Cross-module query used by artwork archival to respect active auction commitments. */
@@ -88,6 +92,7 @@ public class AuctionService {
             statuses = List.of(parsed);
         }
         return auctionRepository.findByStatusInOrderByStartsAtAsc(statuses).stream()
+                .filter(auction -> canAccessAuctionArtwork(auction, caller))
                 .map(auction -> toSafeResponse(auction, caller))
                 .toList();
     }
@@ -106,7 +111,16 @@ public class AuctionService {
         if (!publicStatus && !ownerOrAdmin) {
             throw new DomainException(HttpStatus.NOT_FOUND, "AUCTION_NOT_FOUND", "Auction not found.");
         }
+        if (!canAccessAuctionArtwork(auction, caller)) {
+            throw new DomainException(HttpStatus.NOT_FOUND, "AUCTION_NOT_FOUND", "Auction not found.");
+        }
         return toSafeResponse(auction, caller);
+    }
+
+    private boolean canAccessAuctionArtwork(Auction auction, Optional<AuthenticatedUserSummary> caller) {
+        return artworkRepository.findById(auction.getArtworkId())
+                .map(artwork -> visibilityPolicy.canView(artwork, caller))
+                .orElse(false);
     }
 
     private AuctionResponse toSafeResponse(Auction auction, Optional<AuthenticatedUserSummary> caller) {
@@ -229,6 +243,14 @@ public class AuctionService {
                     HttpStatus.FORBIDDEN,
                     "ARTWORK_MODERATION_RESTRICTED",
                     "This artwork is restricted by moderation."
+            );
+        }
+
+        if (artwork.isAdministrativelyRestricted()) {
+            throw new DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "ARTWORK_ADMINISTRATIVELY_RESTRICTED",
+                    "This artwork is restricted by an administrator."
             );
         }
 

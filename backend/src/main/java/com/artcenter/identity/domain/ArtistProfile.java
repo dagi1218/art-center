@@ -186,6 +186,18 @@ public class ArtistProfile {
         this.commissionRates = new ArrayList<>();
     }
 
+    public void anonymize() {
+        this.displayName = "Deleted User";
+        this.headline = null;
+        this.bio = null;
+        this.location = null;
+        this.websiteUrl = null;
+        this.socialLinks = new ArrayList<>();
+        this.portfolioUrls = new ArrayList<>();
+        this.visibility = "PRIVATE";
+        clearCommissionRates();
+    }
+
     public UUID getUserId() {
         return userId;
     }

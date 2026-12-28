@@ -287,15 +287,44 @@ paths:
   /users/me/deactivate:
     post:
       summary: Temporarily deactivate own account (ART-21)
-      description: Requires `CookieAuth`. Rejects deactivation if unresolved active auctions or pending delivery obligations exist.
+      description: Requires `CookieAuth`. Rejects deactivation if unresolved active auctions or pending delivery obligations exist. Existing sessions are revoked and commercial records are retained.
       tags: [Identity]
       security:
         - CookieAuth: []
       responses:
         "200":
           description: Account deactivated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /auth/reactivate:
+    post:
+      summary: Reactivate a temporarily deactivated account (ART-21)
+      description: The account owner proves authority with email and password. Suspended accounts cannot use this path.
+      tags: [Identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Account restored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
 
@@ -970,6 +999,11 @@ paths:
   /artworks/{artworkId}:
     get:
       summary: Fetch single artwork details respecting visibility & ownership rules (ART-98)
+      description: >
+        Public and unlisted published artworks are readable by direct link.
+        Draft, private, archived, and administratively or moderation restricted
+        artworks are hidden from other callers and returned as `404`. The owner
+        and an administrator can still view them.
       tags: [Artworks]
       parameters:
         - $ref: "#/components/parameters/ArtworkId"
@@ -1394,12 +1428,10 @@ paths:
     get:
       summary: Fetch stored artwork media through the backend (ART-37)
       description: >
-        Streams the stored media after authorization. Draft (PRIVATE) artwork
-        media is readable by the owning artist or an ADMIN only; published media
-        is public.
+        Streams the stored media after authorization. Public and unlisted
+        published media is readable by direct link. Draft, private, archived,
+        and restricted media is readable by the owning artist or an ADMIN only.
       tags: [Artworks]
-      security:
-        - CookieAuth: []
       parameters:
         - $ref: "#/components/parameters/ArtworkId"
         - name: assetId
@@ -1741,6 +1773,10 @@ paths:
   /auctions:
     get:
       summary: List scheduled, live, and concluded auctions (ART-49)
+      description: >
+        Public auction listings omit auctions whose artwork is draft, private,
+        archived, or restricted. Unlisted published artworks remain reachable
+        by direct auction link.
       tags: [Auctions]
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -1789,6 +1825,9 @@ paths:
   /auctions/{auctionId}:
     get:
       summary: Retrieve auction state, current high bid, and bid history (ART-49, ART-50)
+      description: >
+        Hidden when the related artwork is not directly accessible, unless the
+        caller is the owning artist or an administrator.
       tags: [Auctions]
       parameters:
         - $ref: "#/components/parameters/AuctionId"
@@ -2059,7 +2098,8 @@ paths:
     get:
       summary: Search, filter, and sort public discovery results (ART-72, ART-73)
       description: >
-        Public keyword or phrase search. Results include only PUBLISHED/PUBLIC artworks,
+        Public keyword or phrase search. Results include only PUBLISHED/PUBLIC artworks
+        that are not moderation-restricted or administratively restricted,
         PUBLIC artist profiles with an active ARTIST role, and non-REVOKED institutions.
         Empty or whitespace-only queries return an empty page. By default results retain the
         ARTWORK, ARTIST, INSTITUTION grouping, with each group sorted by most recently updated;
@@ -3304,15 +3344,159 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
-  /privacy/export:
+  /admin/accounts/{userId}/suspend:
     post:
-      summary: Request personal data export bundle (ART-97)
+      summary: Suspend an account (ART-21)
+      description: Records the administrator, reason, and timestamp. Distinct from professional-role suspension in ART-31.
+      x-required-roles: [ADMIN]
       tags: [Admin]
       security:
         - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountStatusReasonRequest"
+      responses:
+        "200":
+          description: Account suspended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/accounts/{userId}/reinstate:
+    post:
+      summary: Reinstate a deactivated or suspended account (ART-21)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountStatusReasonRequest"
+      responses:
+        "200":
+          description: Account reinstated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /privacy/me:
+    get:
+      summary: View personal data held for the current account (ART-97)
+      description: Returns the authenticated owner's account, roles, and eligible related records. Password hashes and other users' private data are omitted.
+      tags: [Identity]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Personal data snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalDataSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /privacy/requests:
+    get:
+      summary: List the current account's privacy requests (ART-97)
+      tags: [Identity]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Privacy requests for the current account
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PrivacyRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /privacy/requests/{requestId}:
+    get:
+      summary: Get one privacy request and its processing status (ART-97)
+      tags: [Identity]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Privacy request status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /privacy/export:
+    post:
+      summary: Request personal data export bundle (ART-97)
+      description: Re-checks the account password, records the request, and returns the completed export bundle.
+      tags: [Identity]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrivacyPasswordRequest"
       responses:
         "202":
-          description: Data export initiated
+          description: Data export completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -3320,14 +3504,27 @@ paths:
     post:
       summary: Request account deletion or eligible anonymization (ART-22, ART-97)
       description: >
-        Retains legally required transaction/audit records while anonymizing personal identifiers.
+        Deletion and anonymization are distinct operations. Deletion removes an eligible account
+        only when no retained records require the account row to remain. Anonymization replaces
+        personal identifiers, keeps retained transaction and audit records, and prevents later sign-in.
+        Outstanding obligations return `409`. The owner must confirm the current password.
         [ART-118 Open Policy Flag]: Publish exact retained record list in user confirmation prompt.
-      tags: [Admin]
+      tags: [Identity]
       security:
         - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrivacyDeleteRequest"
       responses:
         "202":
-          description: Deletion/anonymization processed or queued
+          description: Deletion or anonymization completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -3598,12 +3795,107 @@ components:
           type: boolean
         accountStatus:
           type: string
-          enum: [PENDING_VERIFICATION, ACTIVE, DEACTIVATED, SUSPENDED]
+          enum: [PENDING_VERIFICATION, ACTIVE, DEACTIVATED, SUSPENDED, ANONYMIZED]
         roles:
           type: array
           items:
             type: string
             enum: [BUYER, ARTIST, CURATOR, INSTITUTION_REP, ADMIN]
+
+    AccountStatusReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    PrivacyPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 1
+
+    PrivacyDeleteRequest:
+      type: object
+      required: [operation, password]
+      properties:
+        operation:
+          type: string
+          enum: [DELETION, ANONYMIZATION]
+        password:
+          type: string
+          minLength: 1
+
+    PrivacyRequest:
+      type: object
+      required: [id, requestType, status, retainedRecords, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestType:
+          type: string
+          enum: [EXPORT, DELETION, ANONYMIZATION]
+        status:
+          type: string
+          enum: [PENDING, COMPLETED]
+        outcome:
+          type: string
+        retainedRecords:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        exportBundle:
+          $ref: "#/components/schemas/PersonalDataSnapshot"
+
+    PersonalDataSnapshot:
+      type: object
+      properties:
+        account:
+          type: object
+        roles:
+          type: array
+          items:
+            type: object
+        artistProfile:
+          type: object
+        artistApplications:
+          type: array
+          items:
+            type: object
+        curatorApplications:
+          type: array
+          items:
+            type: object
+        notificationPreferences:
+          type: array
+          items:
+            type: object
+        recommendationPreferences:
+          type: array
+          items:
+            type: object
+        reviewsWritten:
+          type: array
+          items:
+            type: object
+        messagesSent:
+          type: array
+          items:
+            type: object
+        exportedAt:
+          type: string
+          format: date-time
 
     UpdateUserProfileRequest:
       type: object

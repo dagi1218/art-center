@@ -96,6 +96,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/*/badges").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artists/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artworks/mine", "/api/v1/artworks/submissions/**", "/api/v1/artworks/sensitive-changes/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/artworks/*/media/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artworks/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auctions", "/api/v1/auctions/*", "/api/v1/auctions/*/bids").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

@@ -53,6 +53,18 @@ public class UserAccount {
     @Column(name = "account_status", nullable = false)
     private String accountStatus = "PENDING_VERIFICATION";
 
+    @Column(name = "deactivated_at")
+    private Instant deactivatedAt;
+
+    @Column(name = "suspended_at")
+    private Instant suspendedAt;
+
+    @Column(name = "suspended_by")
+    private UUID suspendedBy;
+
+    @Column(name = "suspension_reason", length = 1000)
+    private String suspensionReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -121,12 +133,49 @@ public class UserAccount {
         this.passwordHash = passwordHash;
     }
 
-    public void suspendForModeration() {
-        if ("DEACTIVATED".equalsIgnoreCase(accountStatus)) {
-            throw new IllegalStateException("A deactivated account cannot be suspended.");
-        }
+    public void deactivate() {
+        this.accountStatus = "DEACTIVATED";
+        this.deactivatedAt = Instant.now();
+        this.suspendedAt = null;
+        this.suspendedBy = null;
+        this.suspensionReason = null;
+    }
 
+    public void suspend(UUID actorId, String reason) {
         this.accountStatus = "SUSPENDED";
+        this.suspendedAt = Instant.now();
+        this.suspendedBy = actorId;
+        this.suspensionReason = reason;
+    }
+
+    public void suspendForModeration() {
+        suspend(null, "Suspended after moderation review");
+    }
+
+    public void reinstate() {
+        this.accountStatus = emailVerified && phoneVerified ? "ACTIVE" : "PENDING_VERIFICATION";
+        this.deactivatedAt = null;
+        this.suspendedAt = null;
+        this.suspendedBy = null;
+        this.suspensionReason = null;
+    }
+
+    public void anonymize() {
+        this.email = "deleted-" + this.id + "@anonymized.invalid";
+        this.phoneNumber = null;
+        this.passwordHash = null;
+        this.firstName = "Deleted";
+        this.lastName = "User";
+        this.bio = null;
+        this.emailVerified = false;
+        this.phoneVerified = false;
+        this.emailVerifiedAt = null;
+        this.phoneVerifiedAt = null;
+        this.accountStatus = "ANONYMIZED";
+        this.deactivatedAt = null;
+        this.suspendedAt = null;
+        this.suspendedBy = null;
+        this.suspensionReason = null;
     }
 
     public String getFirstName() {
@@ -173,6 +222,22 @@ public class UserAccount {
         return accountStatus;
     }
 
+    public Instant getDeactivatedAt() {
+        return deactivatedAt;
+    }
+
+    public Instant getSuspendedAt() {
+        return suspendedAt;
+    }
+
+    public UUID getSuspendedBy() {
+        return suspendedBy;
+    }
+
+    public String getSuspensionReason() {
+        return suspensionReason;
+    }
+
     public void markEmailVerified() {
         this.emailVerified = true;
         this.emailVerifiedAt = Instant.now();
@@ -186,7 +251,7 @@ public class UserAccount {
     }
 
     private void activateWhenContactVerified() {
-        if (emailVerified && phoneVerified) {
+        if (emailVerified && phoneVerified && "PENDING_VERIFICATION".equals(accountStatus)) {
             this.accountStatus = "ACTIVE";
         }
     }

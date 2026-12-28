@@ -10,6 +10,8 @@ import com.artcenter.auction.domain.Bid;
 import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.artwork.application.ArtworkVisibilityPolicy;
+import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.idempotency.application.IdempotencyResult;
 import com.artcenter.common.idempotency.application.IdempotencyService;
@@ -32,22 +34,28 @@ public class BidService {
 
     private final AuctionRepository auctionRepository;
     private final BidRepository bidRepository;
+    private final ArtworkRepository artworkRepository;
     private final CurrentUserPort currentUserPort;
     private final BidEligibilityValidator eligibilityValidator;
     private final IdempotencyService idempotencyService;
+    private final ArtworkVisibilityPolicy visibilityPolicy;
 
     public BidService(
             AuctionRepository auctionRepository,
             BidRepository bidRepository,
+            ArtworkRepository artworkRepository,
             CurrentUserPort currentUserPort,
             BidEligibilityValidator eligibilityValidator,
-            IdempotencyService idempotencyService
+            IdempotencyService idempotencyService,
+            ArtworkVisibilityPolicy visibilityPolicy
     ) {
         this.auctionRepository = auctionRepository;
         this.bidRepository = bidRepository;
+        this.artworkRepository = artworkRepository;
         this.currentUserPort = currentUserPort;
         this.eligibilityValidator = eligibilityValidator;
         this.idempotencyService = idempotencyService;
+        this.visibilityPolicy = visibilityPolicy;
     }
 
     public IdempotencyResult<BidResponse> placeBid(
@@ -159,6 +167,17 @@ public class BidService {
             );
         }
 
+        boolean artworkAccessible = artworkRepository.findById(auction.getArtworkId())
+                .map(visibilityPolicy::isDirectlyAccessible)
+                .orElse(false);
+        if (!artworkAccessible) {
+            throw new DomainException(
+                    HttpStatus.NOT_FOUND,
+                    "AUCTION_NOT_FOUND",
+                    "Auction not found."
+            );
+        }
+
         BigDecimal minimumBid = bidRepository
                 .findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
                         auctionId,
@@ -202,12 +221,22 @@ public class BidService {
     
     public List<PublicBidResponse> getPublicBidHistory(UUID auctionId) {
 
-        auctionRepository.findById(auctionId)
+        Auction auction = auctionRepository.findById(auctionId)
                 .orElseThrow(() -> new DomainException(
                         HttpStatus.NOT_FOUND,
                         "AUCTION_NOT_FOUND",
                         "Auction not found."
                 ));
+        boolean artworkVisible = artworkRepository.findById(auction.getArtworkId())
+                .map(artwork -> visibilityPolicy.canView(artwork, currentUserPort.findCurrentUser()))
+                .orElse(false);
+        if (!artworkVisible) {
+            throw new DomainException(
+                    HttpStatus.NOT_FOUND,
+                    "AUCTION_NOT_FOUND",
+                    "Auction not found."
+            );
+        }
 
         return bidRepository
                 .findAllByAuctionIdOrderByCreatedAtDescIdDesc(auctionId)

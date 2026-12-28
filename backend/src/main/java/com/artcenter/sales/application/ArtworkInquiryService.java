@@ -109,7 +109,15 @@ public class ArtworkInquiryService {
                         "ARTWORK_MODERATION_RESTRICTED",
                         "This artwork is restricted by moderation."
                 );
-                }
+            }
+
+            if (artwork.isAdministrativelyRestricted()) {
+                throw new DomainException(
+                        HttpStatus.FORBIDDEN,
+                        "ARTWORK_ADMINISTRATIVELY_RESTRICTED",
+                        "This artwork is restricted by an administrator."
+                );
+            }
 
             if (artwork.getLifecycleState() != LifecycleState.PUBLISHED) {
                 throw new DomainException(

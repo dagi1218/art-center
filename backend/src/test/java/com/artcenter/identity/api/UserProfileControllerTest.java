@@ -2,6 +2,8 @@ package com.artcenter.identity.api;
 
 import com.artcenter.common.config.SecurityConfig;
 import com.artcenter.common.exception.GlobalExceptionHandler;
+import com.artcenter.identity.application.AccountLifecycleService;
+import com.artcenter.identity.application.AuthCookieService;
 import com.artcenter.identity.application.CurrentAccountService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,11 +20,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(UserProfileController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, AuthCookieService.class})
 class UserProfileControllerTest {
 
     @Autowired
@@ -30,6 +33,16 @@ class UserProfileControllerTest {
 
     @MockitoBean
     private CurrentAccountService currentAccountService;
+
+    @MockitoBean
+    private AccountLifecycleService accountLifecycleService;
+
+    @Test
+    void deactivateRequiresAuthentication() throws Exception {
+        mockMvc.perform(post("/api/v1/users/me/deactivate"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
 
     @Test
     void updateProfileRequiresAuthentication() throws Exception {

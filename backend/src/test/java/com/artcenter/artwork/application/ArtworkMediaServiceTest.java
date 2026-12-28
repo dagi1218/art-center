@@ -43,6 +43,7 @@ class ArtworkMediaServiceTest {
     @Mock private MediaStoragePort mediaStoragePort;
     @Mock private MediaFileValidator mediaFileValidator;
     @Mock private CurrentUserPort currentUserPort;
+    @org.mockito.Spy private ArtworkVisibilityPolicy visibilityPolicy = new ArtworkVisibilityPolicy();
     @InjectMocks private ArtworkMediaService service;
 
     private static final byte[] PNG = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
@@ -169,20 +170,17 @@ class ArtworkMediaServiceTest {
     @Test
     void downloadPublicArtworkStreamsBytesWithoutAuth() {
         Artwork publicArtwork = draft(UUID.randomUUID());
-        // Use reflection-free public factory path? draft() sets PRIVATE; create a PUBLIC artwork via an allowed path:
-        // Since Artwork has no public "publish" method yet, the integration test covers PUBLIC; here we test PRIVATE owner path.
-        // Keep this test as PRIVATE owner download:
-        AuthenticatedUserSummary owner = new AuthenticatedUserSummary(publicArtwork.getArtistId(), "a@b.c", true, true, "ACTIVE", Set.of("ARTIST"));
+        publicArtwork.publish(Visibility.PUBLIC);
         when(artworkRepository.findById(publicArtwork.getId())).thenReturn(Optional.of(publicArtwork));
         MediaAsset asset = MediaAsset.of(publicArtwork.getId(), "artworks/obj", "https://cloud/x", "image/png", PNG.length);
         when(mediaAssetRepository.findByIdAndArtworkId(asset.getId(), publicArtwork.getId())).thenReturn(Optional.of(asset));
-        when(currentUserPort.requireCurrentUser()).thenReturn(owner);
         when(mediaStoragePort.load("artworks/obj")).thenReturn(PNG);
 
         ArtworkMediaService.DownloadedMedia media = service.download(publicArtwork.getId(), asset.getId());
 
         assertThat(media.bytes()).containsExactly(PNG);
         assertThat(media.contentType()).isEqualTo("image/png");
+        verify(currentUserPort, never()).requireCurrentUser();
     }
 
     @Test
@@ -268,6 +266,45 @@ class ArtworkMediaServiceTest {
                     assertThat(de.getCode()).isEqualTo("ARTWORK_NOT_OWNED");
                 });
 
+        verify(mediaStoragePort, never()).load(anyString());
+    }
+
+    @Test
+    void downloadUnlistedPublishedArtworkAllowsAnonymousDirectAccess() {
+        Artwork artwork = draft(UUID.randomUUID());
+        artwork.publish(Visibility.UNLISTED);
+        MediaAsset asset = MediaAsset.of(artwork.getId(), "artworks/obj", "https://cloud/x", "image/png", PNG.length);
+        when(artworkRepository.findById(artwork.getId())).thenReturn(Optional.of(artwork));
+        when(mediaAssetRepository.findByIdAndArtworkId(asset.getId(), artwork.getId())).thenReturn(Optional.of(asset));
+        when(mediaStoragePort.load("artworks/obj")).thenReturn(PNG);
+
+        assertThat(service.download(artwork.getId(), asset.getId()).bytes()).containsExactly(PNG);
+    }
+
+    @Test
+    void downloadArchivedOrAdministrativelyRestrictedArtworkHidesFromAnonymousCallers() {
+        Artwork archived = draft(UUID.randomUUID());
+        archived.publish(Visibility.PUBLIC);
+        archived.archive();
+        MediaAsset archivedAsset = MediaAsset.of(archived.getId(), "artworks/obj", "https://cloud/x", "image/png", PNG.length);
+        when(artworkRepository.findById(archived.getId())).thenReturn(Optional.of(archived));
+        when(mediaAssetRepository.findByIdAndArtworkId(archivedAsset.getId(), archived.getId())).thenReturn(Optional.of(archivedAsset));
+        when(currentUserPort.requireCurrentUser()).thenThrow(new DomainException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "no"));
+
+        assertThatThrownBy(() -> service.download(archived.getId(), archivedAsset.getId()))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("ARTWORK_NOT_FOUND"));
+
+        Artwork restricted = draft(UUID.randomUUID());
+        restricted.publish(Visibility.PUBLIC);
+        restricted.setAdministrativeRestriction(true, "Policy review");
+        MediaAsset restrictedAsset = MediaAsset.of(restricted.getId(), "artworks/obj", "https://cloud/x", "image/png", PNG.length);
+        when(artworkRepository.findById(restricted.getId())).thenReturn(Optional.of(restricted));
+        when(mediaAssetRepository.findByIdAndArtworkId(restrictedAsset.getId(), restricted.getId())).thenReturn(Optional.of(restrictedAsset));
+
+        assertThatThrownBy(() -> service.download(restricted.getId(), restrictedAsset.getId()))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("ARTWORK_NOT_FOUND"));
         verify(mediaStoragePort, never()).load(anyString());
     }
 

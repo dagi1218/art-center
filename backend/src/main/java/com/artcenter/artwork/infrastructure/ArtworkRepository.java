@@ -51,11 +51,13 @@ public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
                     FROM Artwork a
                     WHERE a.lifecycleState = com.artcenter.artwork.domain.LifecycleState.PUBLISHED
                       AND a.visibility = com.artcenter.artwork.domain.Visibility.PUBLIC
-                      AND (:medium IS NULL OR LOWER(a.medium) = LOWER(:medium))
-                      AND (:category IS NULL OR LOWER(a.category) = LOWER(:category))
+                      AND a.moderationRestricted = false
+                      AND a.administrativelyRestricted = false
+                      AND (:medium IS NULL OR LOWER(a.medium) = LOWER(CAST(:medium AS string)))
+                      AND (:category IS NULL OR LOWER(a.category) = LOWER(CAST(:category AS string)))
                       AND (:minPriceEtb IS NULL OR a.priceEtb >= :minPriceEtb)
                       AND (:maxPriceEtb IS NULL OR a.priceEtb <= :maxPriceEtb)
-                      AND (:availability IS NULL OR LOWER(a.commercialStatus) = LOWER(:availability))
+                      AND (:availability IS NULL OR LOWER(a.commercialStatus) = LOWER(CAST(:availability AS string)))
                       AND (
                         LOCATE(:query, LOWER(a.title)) > 0
                         OR LOCATE(:query, LOWER(a.artistName)) > 0
@@ -82,11 +84,13 @@ public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
                     FROM Artwork a
                     WHERE a.lifecycleState = com.artcenter.artwork.domain.LifecycleState.PUBLISHED
                       AND a.visibility = com.artcenter.artwork.domain.Visibility.PUBLIC
-                      AND (:medium IS NULL OR LOWER(a.medium) = LOWER(:medium))
-                      AND (:category IS NULL OR LOWER(a.category) = LOWER(:category))
+                      AND a.moderationRestricted = false
+                      AND a.administrativelyRestricted = false
+                      AND (:medium IS NULL OR LOWER(a.medium) = LOWER(CAST(:medium AS string)))
+                      AND (:category IS NULL OR LOWER(a.category) = LOWER(CAST(:category AS string)))
                       AND (:minPriceEtb IS NULL OR a.priceEtb >= :minPriceEtb)
                       AND (:maxPriceEtb IS NULL OR a.priceEtb <= :maxPriceEtb)
-                      AND (:availability IS NULL OR LOWER(a.commercialStatus) = LOWER(:availability))
+                      AND (:availability IS NULL OR LOWER(a.commercialStatus) = LOWER(CAST(:availability AS string)))
                       AND (
                         LOCATE(:query, LOWER(a.title)) > 0
                         OR LOCATE(:query, LOWER(a.artistName)) > 0

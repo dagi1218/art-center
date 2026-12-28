@@ -29,11 +29,18 @@ public class ArtworkPortfolioService {
     private final ArtworkRepository artworks;
     private final CurrentUserPort currentUser;
     private final AuditTrailPort auditTrail;
+    private final ArtworkVisibilityPolicy visibilityPolicy;
 
-    public ArtworkPortfolioService(ArtworkRepository artworks, CurrentUserPort currentUser, AuditTrailPort auditTrail) {
+    public ArtworkPortfolioService(
+            ArtworkRepository artworks,
+            CurrentUserPort currentUser,
+            AuditTrailPort auditTrail,
+            ArtworkVisibilityPolicy visibilityPolicy
+    ) {
         this.artworks = artworks;
         this.currentUser = currentUser;
         this.auditTrail = auditTrail;
+        this.visibilityPolicy = visibilityPolicy;
     }
 
     public ArtworkResponse updateMetadata(UUID artworkId, UpdateArtworkMetadataRequest request) {
@@ -71,17 +78,8 @@ public class ArtworkPortfolioService {
     public ArtworkResponse getArtwork(UUID artworkId) {
         Artwork artwork = artworks.findById(artworkId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
-        boolean publiclyVisible = artwork.getLifecycleState() == LifecycleState.PUBLISHED
-                && artwork.getVisibility() == Visibility.PUBLIC
-                && !artwork.isModerationRestricted()
-                && !artwork.isAdministrativelyRestricted();
-        if (!publiclyVisible) {
-            boolean authorized = currentUser.findCurrentUser()
-                    .map(user -> artwork.getArtistId().equals(user.id()) || user.hasRole("ADMIN"))
-                    .orElse(false);
-            if (!authorized) {
-                throw new DomainException(HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found.");
-            }
+        if (!visibilityPolicy.canView(artwork, currentUser.findCurrentUser())) {
+            throw new DomainException(HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found.");
         }
         return ArtworkResponse.from(artwork);
     }

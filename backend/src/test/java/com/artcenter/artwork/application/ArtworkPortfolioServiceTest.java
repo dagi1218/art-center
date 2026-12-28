@@ -41,7 +41,7 @@ class ArtworkPortfolioServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ArtworkPortfolioService(artworks, currentUser, auditTrail);
+        service = new ArtworkPortfolioService(artworks, currentUser, auditTrail, new ArtworkVisibilityPolicy());
         org.mockito.Mockito.lenient().when(currentUser.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(
                 artistId, "artist@example.com", true, true, "ACTIVE", Set.of("ARTIST")));
     }
@@ -104,6 +104,37 @@ class ArtworkPortfolioServiceTest {
         var response = service.getArtwork(artworkId);
         assertThat(response.id()).isEqualTo(artworkId);
         assertThat(response.visibility()).isEqualTo(Visibility.PUBLIC.name());
+    }
+
+    @Test
+    void unlistedPublishedArtworkIsVisibleByDirectAccess() {
+        Artwork artwork = artwork();
+        artwork.publish(Visibility.UNLISTED);
+        when(artworks.findById(artworkId)).thenReturn(Optional.of(artwork));
+        when(currentUser.findCurrentUser()).thenReturn(Optional.empty());
+
+        var response = service.getArtwork(artworkId);
+        assertThat(response.visibility()).isEqualTo(Visibility.UNLISTED.name());
+    }
+
+    @Test
+    void archivedAndRestrictedArtworksStayHiddenFromAnonymousCallers() {
+        Artwork archived = artwork();
+        archived.publish(Visibility.PUBLIC);
+        archived.archive();
+        when(artworks.findById(artworkId)).thenReturn(Optional.of(archived));
+        when(currentUser.findCurrentUser()).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.getArtwork(artworkId))
+                .isInstanceOf(DomainException.class)
+                .satisfies(error -> assertThat(((DomainException) error).getCode()).isEqualTo("ARTWORK_NOT_FOUND"));
+
+        Artwork restricted = artwork();
+        restricted.publish(Visibility.PUBLIC);
+        restricted.setAdministrativeRestriction(true, "Policy review");
+        when(artworks.findById(artworkId)).thenReturn(Optional.of(restricted));
+        assertThatThrownBy(() -> service.getArtwork(artworkId))
+                .isInstanceOf(DomainException.class)
+                .satisfies(error -> assertThat(((DomainException) error).getCode()).isEqualTo("ARTWORK_NOT_FOUND"));
     }
 
     private Artwork artwork() {

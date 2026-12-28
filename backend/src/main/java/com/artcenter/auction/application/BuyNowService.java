@@ -134,6 +134,7 @@ public class BuyNowService {
         ));
 
         if (artwork.isModerationRestricted()
+                || artwork.isAdministrativelyRestricted()
                 || artwork.getLifecycleState() != LifecycleState.PUBLISHED
                 || (artwork.getVisibility() != Visibility.PUBLIC
                 && artwork.getVisibility() != Visibility.UNLISTED)) {
