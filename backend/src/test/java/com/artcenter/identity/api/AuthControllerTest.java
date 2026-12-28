@@ -9,6 +9,7 @@ import com.artcenter.identity.application.CurrentAccountService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
+import com.artcenter.identity.application.AccountLifecycleService;
 import com.artcenter.identity.application.PasswordRecoveryService;
 import com.artcenter.identity.application.PhoneVerificationService;
 import org.junit.jupiter.api.Test;
@@ -72,6 +73,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private PasswordRecoveryService passwordRecoveryService;
+
+    @MockitoBean
+    private AccountLifecycleService accountLifecycleService;
 
     @Test
     void loginReturnsProfileAndHttpOnlyCookies() throws Exception {

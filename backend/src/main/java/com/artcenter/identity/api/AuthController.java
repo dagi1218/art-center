@@ -7,6 +7,7 @@ import com.artcenter.identity.application.CurrentAccountService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
+import com.artcenter.identity.application.AccountLifecycleService;
 import com.artcenter.identity.application.PasswordRecoveryService;
 import com.artcenter.identity.application.PhoneVerificationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,6 +40,7 @@ public class AuthController {
     private final PhoneVerificationService phoneVerificationService;
     private final CurrentAccountService currentAccountService;
     private final PasswordRecoveryService passwordRecoveryService;
+    private final AccountLifecycleService accountLifecycleService;
 
     public AuthController(
             AuthenticationService authenticationService,
@@ -48,7 +50,8 @@ public class AuthController {
             EmailVerificationService emailVerificationService,
             PhoneVerificationService phoneVerificationService,
             CurrentAccountService currentAccountService,
-            PasswordRecoveryService passwordRecoveryService
+            PasswordRecoveryService passwordRecoveryService,
+            AccountLifecycleService accountLifecycleService
     ) {
         this.authenticationService = authenticationService;
         this.authCookieService = authCookieService;
@@ -58,6 +61,13 @@ public class AuthController {
         this.phoneVerificationService = phoneVerificationService;
         this.currentAccountService = currentAccountService;
         this.passwordRecoveryService = passwordRecoveryService;
+        this.accountLifecycleService = accountLifecycleService;
+    }
+
+    @PostMapping("/reactivate")
+    @Operation(summary = "Reactivate a temporarily deactivated account with email and password (ART-21)")
+    public UserProfileResponse reactivate(@Valid @RequestBody LoginRequest request) {
+        return accountLifecycleService.reactivateOwnAccount(request);
     }
 
     @PostMapping("/password/forgot")
