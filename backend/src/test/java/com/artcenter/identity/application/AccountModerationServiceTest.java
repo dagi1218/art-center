@@ -1,10 +1,12 @@
 
 package com.artcenter.identity.application;
 
+import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.communication.application.PlatformNotificationEvent;
 import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.identity.domain.RefreshToken;
 import com.artcenter.identity.domain.UserAccount;
+import com.artcenter.identity.infrastructure.AccountLifecycleEventRepository;
 import com.artcenter.identity.infrastructure.RefreshTokenRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
 import com.artcenter.common.exception.DomainException;
@@ -34,6 +36,12 @@ class AccountModerationServiceTest {
     private RefreshTokenRepository refreshTokenRepository;
 
     @Mock
+    private AccountLifecycleEventRepository lifecycleEventRepository;
+
+    @Mock
+    private AuditTrailPort auditTrailPort;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private AccountModerationService service;
@@ -43,6 +51,8 @@ class AccountModerationServiceTest {
         service = new AccountModerationService(
                 userAccountRepository,
                 refreshTokenRepository,
+                lifecycleEventRepository,
+                auditTrailPort,
                 eventPublisher
         );
     }
