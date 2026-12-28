@@ -36,19 +36,22 @@ public class ArtworkMediaService {
     private final MediaStoragePort mediaStoragePort;
     private final MediaFileValidator mediaFileValidator;
     private final CurrentUserPort currentUserPort;
+    private final ArtworkVisibilityPolicy visibilityPolicy;
 
     public ArtworkMediaService(
             ArtworkRepository artworkRepository,
             MediaAssetRepository mediaAssetRepository,
             MediaStoragePort mediaStoragePort,
             MediaFileValidator mediaFileValidator,
-            CurrentUserPort currentUserPort
+            CurrentUserPort currentUserPort,
+            ArtworkVisibilityPolicy visibilityPolicy
     ) {
         this.artworkRepository = artworkRepository;
         this.mediaAssetRepository = mediaAssetRepository;
         this.mediaStoragePort = mediaStoragePort;
         this.mediaFileValidator = mediaFileValidator;
         this.currentUserPort = currentUserPort;
+        this.visibilityPolicy = visibilityPolicy;
     }
 
     /**
@@ -106,8 +109,9 @@ public class ArtworkMediaService {
     }
 
     /**
-     * Streams the stored bytes for an asset after authorization. Draft/PRIVATE artwork
-     * media is readable by the owning artist or an ADMIN only; published media is public.
+     * Streams the stored bytes for an asset after authorization. Public and unlisted
+     * published media is readable by direct link; draft, private, archived, and
+     * restricted media is readable by the owning artist or an ADMIN only.
      */
     @Transactional(readOnly = true)
     public DownloadedMedia download(UUID artworkId, UUID assetId) {
@@ -131,22 +135,29 @@ public class ArtworkMediaService {
     }
 
     private void enforceReadAccess(Artwork artwork) {
-        if (artwork.getVisibility() == com.artcenter.artwork.domain.Visibility.PRIVATE) {
-            AuthenticatedUserSummary user;
-            try {
-                user = currentUserPort.requireCurrentUser();
-            } catch (DomainException ex) {
+        if (visibilityPolicy.isDirectlyAccessible(artwork)) {
+            return;
+        }
+        boolean privateOrDraft = artwork.getVisibility() == com.artcenter.artwork.domain.Visibility.PRIVATE
+                || artwork.getLifecycleState() == com.artcenter.artwork.domain.LifecycleState.DRAFT;
+        AuthenticatedUserSummary user;
+        try {
+            user = currentUserPort.requireCurrentUser();
+        } catch (DomainException ex) {
+            if (privateOrDraft) {
                 throw new DomainException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED",
                         "Authentication is required to view private artwork media.");
             }
-            boolean owner = artwork.getArtistId().equals(user.id());
-            boolean admin = user.hasRole("ADMIN");
-            if (!owner && !admin) {
-                throw new DomainException(HttpStatus.FORBIDDEN, "ARTWORK_NOT_OWNED",
-                        "You do not have permission to view this artwork's media.");
-            }
+            throw new DomainException(HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found.");
         }
-        // PUBLIC artworks: no further check.
+        if (artwork.getArtistId().equals(user.id()) || user.hasRole("ADMIN")) {
+            return;
+        }
+        if (privateOrDraft || visibilityPolicy.isRestricted(artwork)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "ARTWORK_NOT_OWNED",
+                    "You do not have permission to view this artwork's media.");
+        }
+        throw new DomainException(HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found.");
     }
 
     private static String proxyUrl(UUID artworkId, UUID assetId) {
