@@ -999,6 +999,11 @@ paths:
   /artworks/{artworkId}:
     get:
       summary: Fetch single artwork details respecting visibility & ownership rules (ART-98)
+      description: >
+        Public and unlisted published artworks are readable by direct link.
+        Draft, private, archived, and administratively or moderation restricted
+        artworks are hidden from other callers and returned as `404`. The owner
+        and an administrator can still view them.
       tags: [Artworks]
       parameters:
         - $ref: "#/components/parameters/ArtworkId"
@@ -1423,12 +1428,10 @@ paths:
     get:
       summary: Fetch stored artwork media through the backend (ART-37)
       description: >
-        Streams the stored media after authorization. Draft (PRIVATE) artwork
-        media is readable by the owning artist or an ADMIN only; published media
-        is public.
+        Streams the stored media after authorization. Public and unlisted
+        published media is readable by direct link. Draft, private, archived,
+        and restricted media is readable by the owning artist or an ADMIN only.
       tags: [Artworks]
-      security:
-        - CookieAuth: []
       parameters:
         - $ref: "#/components/parameters/ArtworkId"
         - name: assetId
@@ -1770,6 +1773,10 @@ paths:
   /auctions:
     get:
       summary: List scheduled, live, and concluded auctions (ART-49)
+      description: >
+        Public auction listings omit auctions whose artwork is draft, private,
+        archived, or restricted. Unlisted published artworks remain reachable
+        by direct auction link.
       tags: [Auctions]
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -1818,6 +1825,9 @@ paths:
   /auctions/{auctionId}:
     get:
       summary: Retrieve auction state, current high bid, and bid history (ART-49, ART-50)
+      description: >
+        Hidden when the related artwork is not directly accessible, unless the
+        caller is the owning artist or an administrator.
       tags: [Auctions]
       parameters:
         - $ref: "#/components/parameters/AuctionId"
@@ -2088,7 +2098,8 @@ paths:
     get:
       summary: Search, filter, and sort public discovery results (ART-72, ART-73)
       description: >
-        Public keyword or phrase search. Results include only PUBLISHED/PUBLIC artworks,
+        Public keyword or phrase search. Results include only PUBLISHED/PUBLIC artworks
+        that are not moderation-restricted or administratively restricted,
         PUBLIC artist profiles with an active ARTIST role, and non-REVOKED institutions.
         Empty or whitespace-only queries return an empty page. By default results retain the
         ARTWORK, ARTIST, INSTITUTION grouping, with each group sorted by most recently updated;
