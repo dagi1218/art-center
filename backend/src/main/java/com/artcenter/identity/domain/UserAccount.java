@@ -160,6 +160,24 @@ public class UserAccount {
         this.suspensionReason = null;
     }
 
+    public void anonymize() {
+        this.email = "deleted-" + this.id + "@anonymized.invalid";
+        this.phoneNumber = null;
+        this.passwordHash = null;
+        this.firstName = "Deleted";
+        this.lastName = "User";
+        this.bio = null;
+        this.emailVerified = false;
+        this.phoneVerified = false;
+        this.emailVerifiedAt = null;
+        this.phoneVerifiedAt = null;
+        this.accountStatus = "ANONYMIZED";
+        this.deactivatedAt = null;
+        this.suspendedAt = null;
+        this.suspendedBy = null;
+        this.suspensionReason = null;
+    }
+
     public String getFirstName() {
         return firstName;
     }
