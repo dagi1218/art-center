@@ -2269,7 +2269,11 @@ paths:
 
   /feed:
     get:
-      summary: Activity feed from followed artists & curators (ART-78)
+      summary: Paginated eligible public activity from followed accounts (FR-DSC-008)
+      description: >
+        Currently includes published public artworks from followed artists. Private, unlisted,
+        archived, moderation-restricted, administratively-restricted, and ineligible artist activity
+        is excluded. No eligible followed artists returns an empty page.
       tags: [Discovery]
       security:
         - CookieAuth: []
@@ -2282,13 +2286,95 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ArtworkPage"
+                $ref: "#/components/schemas/ActivityFeedPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /following:
+    get:
+      summary: List followed professional accounts (FR-DSC-008)
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Paginated following relationships
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowingPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /accounts/{accountType}/{accountId}/follow:
+    post:
+      summary: Follow an eligible artist, curator, or institution (FR-DSC-008)
+      description: Repeated follow requests are idempotent. Users cannot follow their own user account.
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: accountType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [ARTIST, CURATOR, INSTITUTION]
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Following relationship created or already existed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowingItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Unfollow an account (FR-DSC-008)
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: accountType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [ARTIST, CURATOR, INSTITUTION]
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Unfollowed; repeated requests remain successful
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
   /artists/{artistId}/follow:
     post:
-      summary: Follow an artist or curator (ART-78)
+      summary: Follow an artist using the legacy artist-specific route
       tags: [Discovery]
       security:
         - CookieAuth: []
@@ -2296,11 +2382,19 @@ paths:
         - $ref: "#/components/parameters/ArtistId"
       responses:
         "200":
-          description: Followed
+          description: Following relationship created or already existed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowingItem"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
     delete:
-      summary: Unfollow an artist or curator (ART-78)
+      summary: Unfollow an artist using the legacy artist-specific route
       tags: [Discovery]
       security:
         - CookieAuth: []
@@ -2308,7 +2402,7 @@ paths:
         - $ref: "#/components/parameters/ArtistId"
       responses:
         "204":
-          description: Unfollowed
+          description: Unfollowed; repeated requests remain successful
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -4042,6 +4136,13 @@ components:
         status:
           type: string
           enum: [Available, "In auction", Reserved, Sold, Exhibited]
+        creationDate:
+          type: string
+          format: date
+        tags:
+          type: array
+          items:
+            type: string
 
     ArtworkDetail:
       allOf:
@@ -4108,13 +4209,6 @@ components:
         actorId: { type: string, format: uuid }
         reason: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
-            creationDate:
-              type: string
-              format: date
-            tags:
-              type: array
-              items:
-                type: string
 
     ArtworkPage:
       type: object
@@ -4124,6 +4218,84 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ArtworkSummary"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    FollowingItem:
+      type: object
+      required: [accountType, accountId, followedAt]
+      properties:
+        accountType:
+          type: string
+          enum: [ARTIST, CURATOR, INSTITUTION]
+        accountId:
+          type: string
+          format: uuid
+        followedAt:
+          type: string
+          format: date-time
+
+    FollowingPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FollowingItem"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    ActivityFeedItem:
+      type: object
+      required: [activityType, actorAccountType, actorAccountId, actorDisplayName, targetType, targetId, targetTitle, occurredAt]
+      properties:
+        activityType:
+          type: string
+          enum: [ARTWORK_PUBLISHED]
+        actorAccountType:
+          type: string
+          enum: [ARTIST]
+        actorAccountId:
+          type: string
+          format: uuid
+        actorDisplayName:
+          type: string
+        targetType:
+          type: string
+          enum: [ARTWORK]
+        targetId:
+          type: string
+          format: uuid
+        targetTitle:
+          type: string
+        targetImageUrl:
+          type: string
+          nullable: true
+        occurredAt:
+          type: string
+          format: date-time
+
+    ActivityFeedPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityFeedItem"
         page:
           type: integer
         size:

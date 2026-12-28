@@ -81,6 +81,19 @@ art-center/
    ```
    - Web App: `http://localhost:3000` | 3D Room: `http://localhost:3000/exhibitions/ex1/room`
 
+### Following and activity feed (FR-DSC-008)
+
+Authenticated users can follow public, eligible artist, curator, and institution profiles with
+`POST /api/v1/accounts/{accountType}/{accountId}/follow`; `DELETE` on the same route unfollows.
+`GET /api/v1/following` lists relationships and `GET /api/v1/feed` returns a page of eligible
+public activity. Both list endpoints use `page` (default `0`) and `size` (default `20`, maximum
+`100`). The existing `/api/v1/artists/{artistId}/follow` route remains available for compatibility.
+
+The feed currently contains published public artwork activity from followed artists. Private,
+unlisted, archived, restricted, and non-public artist activity is excluded. The backend has no
+implemented exhibition activity source yet, so curator and institution follows are persisted and
+listed, but do not currently contribute exhibition events to the feed.
+
 Or run every service together in containers:
 ```bash
 docker compose up --build

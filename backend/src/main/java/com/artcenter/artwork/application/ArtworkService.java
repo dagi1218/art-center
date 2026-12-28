@@ -119,6 +119,15 @@ public class ArtworkService {
         ).map(PublicArtworkSearchResult::from);
     }
 
+    @Transactional(readOnly = true)
+    public Page<PublicArtworkActivityResult> findPublicActivityByArtistIds(Set<UUID> artistIds, Pageable pageable) {
+        if (artistIds == null || artistIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        return artworkRepository.findEligiblePublicActivityByArtistIdIn(artistIds, pageable)
+                .map(PublicArtworkActivityResult::from);
+    }
+
     private String resolveArtistName(AuthenticatedUserSummary user) {
         String name = artistDisplayNamePort.findApprovedDisplayName(user.id())
                 .map(String::trim)

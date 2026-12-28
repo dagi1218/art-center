@@ -29,6 +29,20 @@ public interface ArtworkRepository extends JpaRepository<Artwork, UUID> {
             Visibility visibility
     );
 
+    @Query("""
+            SELECT a FROM Artwork a
+            WHERE a.artistId IN :artistIds
+              AND a.lifecycleState = com.artcenter.artwork.domain.LifecycleState.PUBLISHED
+              AND a.visibility = com.artcenter.artwork.domain.Visibility.PUBLIC
+              AND a.moderationRestricted = false
+              AND a.administrativelyRestricted = false
+            ORDER BY a.updatedAt DESC, a.id ASC
+            """)
+    Page<Artwork> findEligiblePublicActivityByArtistIdIn(
+            @Param("artistIds") java.util.Set<UUID> artistIds,
+            Pageable pageable
+    );
+
     Optional<Artwork> findByIdAndArtistId(UUID id, UUID artistId);
 
     @Query(

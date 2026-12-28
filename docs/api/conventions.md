@@ -73,7 +73,7 @@ Full schemas, validation constraints, error responses, and examples are in [open
 | `sales` | **Abel** | `POST /inquiries`, `/commissions*`, `/artworks/{id}/reservations`, `/purchase-agreements`, `/reservations/{id}/release` |
 | `auction` | **Biruktawit** | `/auctions*`, `/auctions/{id}/{bids,bids/{bidId},buy-now,cancel}` |
 | `exhibition` | **Natanim** | `/exhibitions*`, `/exhibitions/{id}/{submissions,submissions/{submissionId}/decision,room}` |
-| `discovery` | **Aaron** | `/discovery/{search,recommendations,similarity-search,trending,preferences}`, `GET /feed`, `/artists/{id}/follow` *(internal FastAPI contract in [discovery-internal.yaml](discovery-internal.yaml))* |
+| `discovery` | **Aaron** | `/discovery/{search,recommendations,similarity-search,trending,preferences}`, `GET /feed`, `GET /following`, `/accounts/{type}/{id}/follow`, `/artists/{id}/follow` (legacy) |
 | `trust` | **Abel & Biruktawit** | `POST /reviews`, `GET /artists/{id}/reviews`, `POST /reports`, `POST /moderation/appeals` |
 | `communication` | **Abel & Aaron** | `/conversations*`, `/users/{id}/block`, `/notifications*` |
 | `admin` | **Dagimawi, Biruktawit, Obssa** | `/admin/{applications*,roles/{userId}/revoke,reports*,auctions/{id}/intervene,audit-logs}`, `/privacy/{export,delete}` |
