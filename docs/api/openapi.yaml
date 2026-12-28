@@ -3312,15 +3312,86 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
-  /privacy/export:
-    post:
-      summary: Request personal data export bundle (ART-97)
-      tags: [Admin]
+  /privacy/me:
+    get:
+      summary: View personal data held for the current account (ART-97)
+      description: Returns the authenticated owner's account, roles, and eligible related records. Password hashes and other users' private data are omitted.
+      tags: [Identity]
       security:
         - CookieAuth: []
       responses:
+        "200":
+          description: Personal data snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalDataSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /privacy/requests:
+    get:
+      summary: List the current account's privacy requests (ART-97)
+      tags: [Identity]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Privacy requests for the current account
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PrivacyRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /privacy/requests/{requestId}:
+    get:
+      summary: Get one privacy request and its processing status (ART-97)
+      tags: [Identity]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Privacy request status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /privacy/export:
+    post:
+      summary: Request personal data export bundle (ART-97)
+      description: Re-checks the account password, records the request, and returns the completed export bundle.
+      tags: [Identity]
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrivacyPasswordRequest"
+      responses:
         "202":
-          description: Data export initiated
+          description: Data export completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -3328,14 +3399,27 @@ paths:
     post:
       summary: Request account deletion or eligible anonymization (ART-22, ART-97)
       description: >
-        Retains legally required transaction/audit records while anonymizing personal identifiers.
+        Deletion and anonymization are distinct operations. Deletion removes an eligible account
+        only when no retained records require the account row to remain. Anonymization replaces
+        personal identifiers, keeps retained transaction and audit records, and prevents later sign-in.
+        Outstanding obligations return `409`. The owner must confirm the current password.
         [ART-118 Open Policy Flag]: Publish exact retained record list in user confirmation prompt.
-      tags: [Admin]
+      tags: [Identity]
       security:
         - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrivacyDeleteRequest"
       responses:
         "202":
-          description: Deletion/anonymization processed or queued
+          description: Deletion or anonymization completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivacyRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -3606,7 +3690,7 @@ components:
           type: boolean
         accountStatus:
           type: string
-          enum: [PENDING_VERIFICATION, ACTIVE, DEACTIVATED, SUSPENDED]
+          enum: [PENDING_VERIFICATION, ACTIVE, DEACTIVATED, SUSPENDED, ANONYMIZED]
         roles:
           type: array
           items:
@@ -3621,6 +3705,92 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
+
+    PrivacyPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 1
+
+    PrivacyDeleteRequest:
+      type: object
+      required: [operation, password]
+      properties:
+        operation:
+          type: string
+          enum: [DELETION, ANONYMIZATION]
+        password:
+          type: string
+          minLength: 1
+
+    PrivacyRequest:
+      type: object
+      required: [id, requestType, status, retainedRecords, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestType:
+          type: string
+          enum: [EXPORT, DELETION, ANONYMIZATION]
+        status:
+          type: string
+          enum: [PENDING, COMPLETED]
+        outcome:
+          type: string
+        retainedRecords:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        exportBundle:
+          $ref: "#/components/schemas/PersonalDataSnapshot"
+
+    PersonalDataSnapshot:
+      type: object
+      properties:
+        account:
+          type: object
+        roles:
+          type: array
+          items:
+            type: object
+        artistProfile:
+          type: object
+        artistApplications:
+          type: array
+          items:
+            type: object
+        curatorApplications:
+          type: array
+          items:
+            type: object
+        notificationPreferences:
+          type: array
+          items:
+            type: object
+        recommendationPreferences:
+          type: array
+          items:
+            type: object
+        reviewsWritten:
+          type: array
+          items:
+            type: object
+        messagesSent:
+          type: array
+          items:
+            type: object
+        exportedAt:
+          type: string
+          format: date-time
 
     UpdateUserProfileRequest:
       type: object

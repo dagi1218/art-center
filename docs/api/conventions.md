@@ -56,6 +56,7 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
   - `POST /api/v1/auth/password/forgot` always returns `202` for a valid email so callers cannot tell whether the address is registered. Reset tokens are random, hashed, single-use, and expire after `PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES` (default 30). Requests are limited to `PASSWORD_RESET_MAX_PER_HOUR` (default 5). `POST /api/v1/auth/password/reset` replaces the password and revokes existing refresh sessions. The token stays in the email link and is not written to logs.
   - `PATCH /api/v1/users/me` updates only the caller's first name, last name, and bio. It cannot change email, phone, verification flags, roles, or account status.
   - **Account lifecycle (`ART-21`):** `POST /api/v1/users/me/deactivate` sets `DEACTIVATED`, revokes sessions, and returns `409` when auctions, bids, commissions, reservations, or pending confirmations remain. Records are retained. The owner restores a deactivated account with `POST /api/v1/auth/reactivate`. An administrator suspends or reinstates an account through `POST /api/v1/admin/accounts/{userId}/suspend` and `.../reinstate`, recording actor, reason, and timestamp. `SUSPENDED` and `DEACTIVATED` stay distinct: login returns `ACCOUNT_SUSPENDED` or `ACCOUNT_DEACTIVATED`. Role suspension remains ART-31.
+  - **Personal data and deletion (`ART-22`, `ART-97`):** `GET /api/v1/privacy/me` returns the owner's personal data. `POST /api/v1/privacy/export` re-checks the password and returns a completed export. `POST /api/v1/privacy/delete` requires `operation` `DELETION` or `ANONYMIZATION` plus the current password. Deletion is allowed only when no retained records remain; otherwise the response is `409 ACCOUNT_HAS_RETAINED_RECORDS` and the owner may anonymize. Anonymization replaces identifiers, keeps retained records, sets `ANONYMIZED`, and blocks later sign-in. Outstanding obligations return `409 ACCOUNT_HAS_OUTSTANDING_OBLIGATIONS`. Request status is available from `GET /api/v1/privacy/requests` and `GET /api/v1/privacy/requests/{requestId}`.
   - Commercial/onboarding mutations (`x-requires-verified-contact: true` in `openapi.yaml`) also require `emailVerified == true && phoneVerified == true`.
 - **Idempotency (`idempotency_keys`):** Auction bid and Buy-Now mutations require `Idempotency-Key: <uuid>`. Direct-sale reservation and purchase-agreement mutations run inside `@Transactional` blocks while locking the artwork row with PostgreSQL `PESSIMISTIC_WRITE`; the database also enforces one active reservation per artwork.
 
@@ -63,12 +64,12 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
 
 ## 4. Module Endpoint Inventory & Owners
 
-Full schemas, validation constraints, error responses, and examples are in [openapi.yaml](openapi.yaml) (`75` paths, `90` HTTP operations, `60` schemas).
+Full schemas, validation constraints, error responses, and examples are in [openapi.yaml](openapi.yaml) (`116` paths, `137` HTTP operations, `93` schemas).
 
 | Module (`com.artcenter.*`) | Owner | Primary Endpoints |
 | --- | --- | --- |
 | `common` / `Operations` | **Biruktawit** | `GET /health` |
-| `identity` (`Auth`, `Users`, `Privacy`) | **Obssa** | `/auth/{register,verify-email,sms/send,sms/verify,login,refresh,logout,password/forgot,password/reset,me}`, `PATCH /users/me`, `POST /users/me/deactivate`, `POST /auth/reactivate` |
+| `identity` (`Auth`, `Users`, `Privacy`) | **Obssa** | `/auth/{register,verify-email,sms/send,sms/verify,login,refresh,logout,password/forgot,password/reset,me}`, `PATCH /users/me`, `POST /users/me/deactivate`, `POST /auth/reactivate`, `GET /privacy/{me,requests,requests/{requestId}}`, `POST /privacy/{export,delete}` |
 | `identity` (`Onboarding`) & `admin` (`Governance`) | **Dagimawi** | `/onboarding/artist/{apply,application,invitations,invitations/{token}/accept,workspace,workspace/drafts,reinstatement}`, `/onboarding/curator/apply`, `/institutions*`, `/artists/{id}`, `/artists/me/profile` |
 | `artwork` | **Natanim** | `/artworks*`, `/artworks/{id}/{publish,archive,restore,media}` |
 | `sales` | **Abel** | `POST /inquiries`, `/commissions*`, `/artworks/{id}/reservations`, `/purchase-agreements`, `/reservations/{id}/release` |
@@ -77,7 +78,7 @@ Full schemas, validation constraints, error responses, and examples are in [open
 | `discovery` | **Aaron** | `/discovery/{search,recommendations,similarity-search,trending,preferences}`, `GET /feed`, `/artists/{id}/follow` *(internal FastAPI contract in [discovery-internal.yaml](discovery-internal.yaml))* |
 | `trust` | **Abel & Biruktawit** | `POST /reviews`, `GET /artists/{id}/reviews`, `POST /reports`, `POST /moderation/appeals` |
 | `communication` | **Abel & Aaron** | `/conversations*`, `/users/{id}/block`, `/notifications*` |
-| `admin` | **Dagimawi, Biruktawit, Obssa** | `/admin/{applications*,roles/{userId}/revoke,reports*,auctions/{id}/intervene,audit-logs}`, `/admin/accounts/{userId}/{suspend,reinstate}`, `/privacy/{export,delete}` |
+| `admin` | **Dagimawi, Biruktawit, Obssa** | `/admin/{applications*,roles/{userId}/revoke,reports*,auctions/{id}/intervene,audit-logs}`, `/admin/accounts/{userId}/{suspend,reinstate}` |
 
 ---
 
