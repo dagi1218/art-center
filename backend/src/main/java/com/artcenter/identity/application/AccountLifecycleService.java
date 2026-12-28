@@ -136,6 +136,9 @@ public class AccountLifecycleService {
     public UserProfileResponse reinstateAccount(UUID userId, String reason) {
         AuthenticatedUserSummary admin = authorizationService.requireRole("ADMIN");
         UserAccount user = requireUser(userId);
+        if ("ANONYMIZED".equals(user.getAccountStatus())) {
+            throw conflict("ACCOUNT_ANONYMIZED", "An anonymized account cannot be reinstated.");
+        }
         if (!"SUSPENDED".equals(user.getAccountStatus()) && !"DEACTIVATED".equals(user.getAccountStatus())) {
             throw conflict("ACCOUNT_NOT_RESTRICTED", "Only a deactivated or suspended account can be reinstated.");
         }

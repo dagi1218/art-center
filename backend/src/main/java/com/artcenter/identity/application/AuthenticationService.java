@@ -192,6 +192,9 @@ public class AuthenticationService {
         if ("DEACTIVATED".equals(status)) {
             throw new DomainException(HttpStatus.FORBIDDEN, "ACCOUNT_DEACTIVATED", "This account is deactivated.");
         }
+        if ("ANONYMIZED".equals(status)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "ACCOUNT_ANONYMIZED", "This account has been anonymized.");
+        }
         if (!isPermitted(user)) {
             throw new DomainException(
                     HttpStatus.FORBIDDEN,
