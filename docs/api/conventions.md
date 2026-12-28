@@ -55,6 +55,7 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
   - `GET /api/v1/auth/me` requires `CookieAuth` and returns the current `UserProfile`, including only currently ACTIVE roles.
   - `POST /api/v1/auth/password/forgot` always returns `202` for a valid email so callers cannot tell whether the address is registered. Reset tokens are random, hashed, single-use, and expire after `PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES` (default 30). Requests are limited to `PASSWORD_RESET_MAX_PER_HOUR` (default 5). `POST /api/v1/auth/password/reset` replaces the password and revokes existing refresh sessions. The token stays in the email link and is not written to logs.
   - `PATCH /api/v1/users/me` updates only the caller's first name, last name, and bio. It cannot change email, phone, verification flags, roles, or account status.
+  - **Account lifecycle (`ART-21`):** `POST /api/v1/users/me/deactivate` sets `DEACTIVATED`, revokes sessions, and returns `409` when auctions, bids, commissions, reservations, or pending confirmations remain. Records are retained. The owner restores a deactivated account with `POST /api/v1/auth/reactivate`. An administrator suspends or reinstates an account through `POST /api/v1/admin/accounts/{userId}/suspend` and `.../reinstate`, recording actor, reason, and timestamp. `SUSPENDED` and `DEACTIVATED` stay distinct: login returns `ACCOUNT_SUSPENDED` or `ACCOUNT_DEACTIVATED`. Role suspension remains ART-31.
   - Commercial/onboarding mutations (`x-requires-verified-contact: true` in `openapi.yaml`) also require `emailVerified == true && phoneVerified == true`.
 - **Idempotency (`idempotency_keys`):** Auction bid and Buy-Now mutations require `Idempotency-Key: <uuid>`. Direct-sale reservation and purchase-agreement mutations run inside `@Transactional` blocks while locking the artwork row with PostgreSQL `PESSIMISTIC_WRITE`; the database also enforces one active reservation per artwork.
 
@@ -67,7 +68,7 @@ Full schemas, validation constraints, error responses, and examples are in [open
 | Module (`com.artcenter.*`) | Owner | Primary Endpoints |
 | --- | --- | --- |
 | `common` / `Operations` | **Biruktawit** | `GET /health` |
-| `identity` (`Auth`, `Users`, `Privacy`) | **Obssa** | `/auth/{register,verify-email,sms/send,sms/verify,login,refresh,logout,password/forgot,password/reset,me}`, `PATCH /users/me`, `POST /users/me/deactivate` |
+| `identity` (`Auth`, `Users`, `Privacy`) | **Obssa** | `/auth/{register,verify-email,sms/send,sms/verify,login,refresh,logout,password/forgot,password/reset,me}`, `PATCH /users/me`, `POST /users/me/deactivate`, `POST /auth/reactivate` |
 | `identity` (`Onboarding`) & `admin` (`Governance`) | **Dagimawi** | `/onboarding/artist/{apply,application,invitations,invitations/{token}/accept,workspace,workspace/drafts,reinstatement}`, `/onboarding/curator/apply`, `/institutions*`, `/artists/{id}`, `/artists/me/profile` |
 | `artwork` | **Natanim** | `/artworks*`, `/artworks/{id}/{publish,archive,restore,media}` |
 | `sales` | **Abel** | `POST /inquiries`, `/commissions*`, `/artworks/{id}/reservations`, `/purchase-agreements`, `/reservations/{id}/release` |
@@ -76,7 +77,7 @@ Full schemas, validation constraints, error responses, and examples are in [open
 | `discovery` | **Aaron** | `/discovery/{search,recommendations,similarity-search,trending,preferences}`, `GET /feed`, `/artists/{id}/follow` *(internal FastAPI contract in [discovery-internal.yaml](discovery-internal.yaml))* |
 | `trust` | **Abel & Biruktawit** | `POST /reviews`, `GET /artists/{id}/reviews`, `POST /reports`, `POST /moderation/appeals` |
 | `communication` | **Abel & Aaron** | `/conversations*`, `/users/{id}/block`, `/notifications*` |
-| `admin` | **Dagimawi, Biruktawit, Obssa** | `/admin/{applications*,roles/{userId}/revoke,reports*,auctions/{id}/intervene,audit-logs}`, `/privacy/{export,delete}` |
+| `admin` | **Dagimawi, Biruktawit, Obssa** | `/admin/{applications*,roles/{userId}/revoke,reports*,auctions/{id}/intervene,audit-logs}`, `/admin/accounts/{userId}/{suspend,reinstate}`, `/privacy/{export,delete}` |
 
 ---
 

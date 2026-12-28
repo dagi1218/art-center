@@ -287,15 +287,44 @@ paths:
   /users/me/deactivate:
     post:
       summary: Temporarily deactivate own account (ART-21)
-      description: Requires `CookieAuth`. Rejects deactivation if unresolved active auctions or pending delivery obligations exist.
+      description: Requires `CookieAuth`. Rejects deactivation if unresolved active auctions or pending delivery obligations exist. Existing sessions are revoked and commercial records are retained.
       tags: [Identity]
       security:
         - CookieAuth: []
       responses:
         "200":
           description: Account deactivated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /auth/reactivate:
+    post:
+      summary: Reactivate a temporarily deactivated account (ART-21)
+      description: The account owner proves authority with email and password. Suspended accounts cannot use this path.
+      tags: [Identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Account restored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
 
@@ -3210,6 +3239,79 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /admin/accounts/{userId}/suspend:
+    post:
+      summary: Suspend an account (ART-21)
+      description: Records the administrator, reason, and timestamp. Distinct from professional-role suspension in ART-31.
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountStatusReasonRequest"
+      responses:
+        "200":
+          description: Account suspended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/accounts/{userId}/reinstate:
+    post:
+      summary: Reinstate a deactivated or suspended account (ART-21)
+      x-required-roles: [ADMIN]
+      tags: [Admin]
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountStatusReasonRequest"
+      responses:
+        "200":
+          description: Account reinstated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /privacy/export:
     post:
       summary: Request personal data export bundle (ART-97)
@@ -3510,6 +3612,15 @@ components:
           items:
             type: string
             enum: [BUYER, ARTIST, CURATOR, INSTITUTION_REP, ADMIN]
+
+    AccountStatusReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
 
     UpdateUserProfileRequest:
       type: object
