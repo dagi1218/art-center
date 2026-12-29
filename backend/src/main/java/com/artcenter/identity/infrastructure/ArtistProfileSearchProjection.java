@@ -1,6 +1,7 @@
 package com.artcenter.identity.infrastructure;
 
-import java.time.OffsetDateTime;
+import java.time.Instant;
+
 
 public interface ArtistProfileSearchProjection {
     String getId();
@@ -14,8 +15,8 @@ public interface ArtistProfileSearchProjection {
     String getBio();
 
     String getLocation();
+    
+    Instant getCreatedAt();
 
-    OffsetDateTime getCreatedAt();
-
-    OffsetDateTime getUpdatedAt();
+    Instant getUpdatedAt();
 }
