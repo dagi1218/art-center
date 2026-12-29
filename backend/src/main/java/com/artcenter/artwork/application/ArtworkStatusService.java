@@ -50,7 +50,9 @@ public class ArtworkStatusService {
 
     public ArtworkResponse updateSaleAvailability(UUID artworkId, UpdateSaleAvailabilityRequest request) {
         AuthenticatedUserSummary artist = requireActiveArtist();
-        Artwork artwork = requireOwnedArtwork(artworkId, artist.id());
+        Artwork artwork = artworks.findByIdAndArtistIdForUpdate(artworkId, artist.id())
+            .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
+                "ARTWORK_NOT_FOUND", "The requested artwork was not found."));
         String previous = artwork.getCommercialStatus();
         artwork.transitionSaleAvailability(request.status());
         artworks.save(artwork);
@@ -75,12 +77,57 @@ public class ArtworkStatusService {
     /** Scheduler-only application hook; the auction's recorded artist must own the artwork. */
     public void transitionAuctionFromSchedule(UUID artworkId, AuctionParticipationStatus next,
                                               UUID auctionArtistId, String reason) {
-        Artwork artwork = artworks.findById(artworkId).orElseThrow(() -> new DomainException(
+        Artwork artwork = artworks.findByIdForUpdate(artworkId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
         if (!artwork.getArtistId().equals(auctionArtistId)) {
             throw new DomainException(HttpStatus.FORBIDDEN, "ARTWORK_FORBIDDEN", "The auction artist does not own this artwork.");
         }
+        if (next == AuctionParticipationStatus.ACTIVE && !"Available".equals(artwork.getCommercialStatus())) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_NOT_AVAILABLE",
+                    "A reserved or sold artwork cannot activate in an auction.");
+        }
         transitionAuctionParticipation(artwork, next, auctionArtistId, reason);
+    }
+
+    @Transactional
+    public AuctionParticipationStatus cancelAuctionForModeration(UUID artworkId, UUID auctionArtistId, String reason) {
+        Artwork artwork = artworks.findByIdForUpdate(artworkId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
+        if (!artwork.getArtistId().equals(auctionArtistId)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "ARTWORK_FORBIDDEN",
+                    "The auction artist does not own this artwork.");
+        }
+        AuctionParticipationStatus previous = artwork.getAuctionParticipationStatus();
+        transitionAuctionParticipation(artwork, AuctionParticipationStatus.CANCELLED, auctionArtistId, reason);
+        return previous;
+    }
+
+    @Transactional
+    public void restoreAuctionAfterModerationAppeal(
+            UUID artworkId, AuctionParticipationStatus previous, UUID auctionArtistId, String reason
+    ) {
+        Artwork artwork = artworks.findByIdForUpdate(artworkId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
+        if (!artwork.getArtistId().equals(auctionArtistId)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "ARTWORK_FORBIDDEN",
+                    "The auction artist does not own this artwork.");
+        }
+        AuctionParticipationStatus old = artwork.getAuctionParticipationStatus();
+        artwork.restoreAuctionParticipationAfterModerationAppeal(previous);
+        artworks.save(artwork);
+        record(artwork, "AUCTION_PARTICIPATION", old.name(), previous.name(), auctionArtistId, reason);
+    }
+
+    /** Admin-only lifecycle hook for outage pause/recovery transitions. */
+    public void transitionAuctionForAdmin(UUID artworkId, AuctionParticipationStatus next, String reason) {
+        AuthenticatedUserSummary actor = currentUser.requireCurrentUser();
+        if (!actor.hasRole("ADMIN")) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "AUCTION_ADMIN_REQUIRED",
+                    "Only administrators can change auction participation during an intervention.");
+        }
+        Artwork artwork = artworks.findByIdForUpdate(artworkId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
+        transitionAuctionParticipation(artwork, next, actor.id(), reason);
     }
 
     private void transitionAuctionParticipation(Artwork artwork, AuctionParticipationStatus next, UUID actorId, String reason) {

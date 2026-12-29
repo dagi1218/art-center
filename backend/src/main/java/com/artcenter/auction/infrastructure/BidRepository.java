@@ -20,4 +20,6 @@ public interface BidRepository extends JpaRepository<Bid, UUID> {
     List<Bid> findAllByAuctionIdOrderByCreatedAtDescIdDesc(
         UUID auctionId
 );
+
+        boolean existsByAuctionIdAndStatus(UUID auctionId, BidStatus status);
 }

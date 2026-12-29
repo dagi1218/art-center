@@ -104,6 +104,7 @@ $env:SPRING_PROFILES_ACTIVE = "test"
 - **Google Sign-In (`ART-23`):** Supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 - **Session expiry (`ART-18`):** `JWT_ACCESS_EXPIRATION_MINUTES` (default 15) and `JWT_REFRESH_EXPIRATION_DAYS` (default 7) control access and refresh cookie lifetimes. Renew with `POST /api/v1/auth/refresh`; end the session with `POST /api/v1/auth/logout`.
 - **Password recovery (`ART-19`):** `PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES` (default 30) and `PASSWORD_RESET_MAX_PER_HOUR` (default 5) control reset-token lifetime and request rate. `POST /api/v1/auth/password/forgot` always returns `202` for a valid email. The reset link uses `{FRONTEND_APP_URL}/reset-password?token=...`; the API consumes the token in the JSON body of `POST /api/v1/auth/password/reset`.
+- **Auction winner deadlines:** `AUCTION_WINNER_RESPONSE_DEADLINE_HOURS` (default 48) configures the bidder's accept/decline window; `AUCTION_PAYMENT_REPORT_DEADLINE_HOURS` (default 72) configures the payment self-report window after acceptance. The computed timestamps are stored with each offer so later configuration changes do not alter existing deadlines. ArtCenter records bidder/artist reports and notifications but does not process or verify payments. Fallback offers are created only for bids meeting the auction reserve price.
 ---
 
 ## 6. Database Operations

@@ -94,6 +94,21 @@ class ArtworkStatusServiceTest {
         verify(history, never()).save(any(ArtworkStatusHistory.class));
     }
 
+    @Test
+    void reservedArtworkCannotActivateForAuction() {
+        Artwork artwork = artwork();
+        artwork.transitionAuctionParticipation(AuctionParticipationStatus.PENDING_REVIEW);
+        artwork.transitionAuctionParticipation(AuctionParticipationStatus.APPROVED);
+        artwork.reserveForSale();
+        when(artworks.findByIdForUpdate(artworkId)).thenReturn(Optional.of(artwork));
+
+        assertThatThrownBy(() -> service.transitionAuctionFromSchedule(
+                artworkId, AuctionParticipationStatus.ACTIVE, artistId, "Activate."))
+                .isInstanceOf(DomainException.class)
+                .satisfies(error -> assertThat(((DomainException) error).getCode()).isEqualTo("ARTWORK_NOT_AVAILABLE"));
+        verify(artworks, never()).save(any(Artwork.class));
+    }
+
     private Artwork artwork() {
         return Artwork.createDraft(artworkId, artistId, "Artist", "Title", "Oil", "10 x 10 cm",
                 2020, LocalDate.of(2020, 1, 1), new BigDecimal("100"), null, null, "/image.jpg", false, Set.of());

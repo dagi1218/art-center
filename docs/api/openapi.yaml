@@ -1788,7 +1788,7 @@ paths:
   # ---------------------------------------------------------------------------
   /auctions:
     get:
-      summary: List scheduled, live, and concluded auctions (ART-49)
+      summary: List scheduled, active, paused, and concluded auctions (ART-49, ART-56)
       description: >
         Public auction listings omit auctions whose artwork is draft, private,
         archived, or restricted. Unlisted published artworks remain reachable
@@ -1801,7 +1801,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [SCHEDULED, LIVE, CLOSED, CANCELLED]
+            enum: [SCHEDULED, ACTIVE, PAUSED, CLOSED]
       responses:
         "200":
           description: Paginated auctions
@@ -1918,6 +1918,137 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /auctions/{auctionId}/offers:
+    get:
+      summary: List offer and transaction-attempt history for the artist or an offered bidder
+      tags: [Auctions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AuctionId"
+      responses:
+        "200":
+          description: Persisted offers, including deadlines and self-reported payment status
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuctionOffer"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /auctions/{auctionId}/offers/{offerId}/response:
+    post:
+      summary: Accept or decline a winning offer before its persisted response deadline
+      description: Accepting starts a separately configured payment-report deadline. ArtCenter does not process payments.
+      tags: [Auctions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AuctionId"
+        - $ref: "#/components/parameters/OfferId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [ACCEPT, DECLINE]
+      responses:
+        "200":
+          description: Response recorded; declining triggers a reserve-qualified fallback offer if available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuctionOffer"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /auctions/{auctionId}/offers/{offerId}/payment-report:
+    post:
+      summary: Record the winning bidder's self-reported payment status
+      description: This is a bidder self-report only; ArtCenter does not process or verify payment.
+      tags: [Auctions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AuctionId"
+        - $ref: "#/components/parameters/OfferId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [PAID, NOT_PAID]
+      responses:
+        "200":
+          description: Self-reported payment status recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuctionOffer"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /auctions/{auctionId}/offers/{offerId}/report-failure:
+    post:
+      summary: Report a failed or cancelled winning transaction with a reason
+      description: Only the artist can report the outcome. The next offer is made only to a bidder whose bid meets the reserve price.
+      tags: [Auctions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AuctionId"
+        - $ref: "#/components/parameters/OfferId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome, reason]
+              properties:
+                outcome:
+                  type: string
+                  enum: [FAILED, CANCELLED]
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        "200":
+          description: Outcome and reason recorded; bid and offer history are retained
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuctionOffer"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /auctions/{auctionId}/buy-now:
     post:
       summary: Conclude auction immediately via Buy-Now before reserve is surpassed (ART-53)
@@ -1942,16 +2073,29 @@ paths:
 
   /auctions/{auctionId}/cancel:
     post:
-      summary: Cancel an eligible auction without binding valid bids (ART-55)
+      summary: Cancel an auction, requiring administrator approval when active bids exist (ART-55)
+      description: Artists may cancel only auctions without active bids. An administrator may cancel an auction with active bids. Cancellation is recorded in history; relisting creates a new pending-review auction. Sold artworks cannot be relisted.
       x-required-roles: [ARTIST, ADMIN]
       tags: [Auctions]
       security:
         - CookieAuth: []
       parameters:
         - $ref: "#/components/parameters/AuctionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
       responses:
         "200":
-          description: Auction cancelled and artwork unlocked
+          description: Auction cancelled; cancellation reason and artwork status history are retained
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -3515,10 +3659,12 @@ paths:
 
   /admin/auctions/{auctionId}/intervene:
     post:
-      summary: Administrative auction outage extension or cancellation intervention (ART-56, ART-100)
+      summary: Pause, extend, cancel, or recover an auction during an outage (ART-56)
       description: >
-        Requires `ADMIN` role and `reason`. Appends immutable record to `audit_logs`.
-        [ART-118 Open Policy Flag]: Confirm exact automatic extension window rules after outage.
+        Requires `ADMIN` role and a reason. Every intervention is recorded in the immutable audit log
+        and affected participants are notified. Pausing blocks bidding, buy-now, scheduling close, and
+        winner selection without changing accepted bid history. Recovery restores the previous lifecycle
+        state and shifts the auction schedule by the paused duration. EXTEND requires a later `endsAt`.
       x-required-roles: [ADMIN]
       tags: [Admin]
       security:
@@ -3535,15 +3681,15 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [EXTEND, CANCEL_FOR_OUTAGE]
-                extendMinutes:
-                  type: integer
-                  minimum: 5
-                  maximum: 1440
-                  example: 60
+                  enum: [PAUSE, EXTEND, CANCEL, RECOVER]
+                endsAt:
+                  type: string
+                  format: date-time
+                  description: Required when action is EXTEND; must be later than the current end time.
                 reason:
                   type: string
                   minLength: 10
+                  maxLength: 500
       responses:
         "200":
           description: Intervention recorded
@@ -3551,6 +3697,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /admin/audit-logs:
     get:
@@ -3931,6 +4079,13 @@ components:
       required: true
       schema:
         type: string
+    OfferId:
+      name: offerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ExhibitionId:
       name: exhibitionId
       in: path
@@ -4836,7 +4991,7 @@ components:
               description: Commercial availability; independent from portfolio and auction states.
             auctionParticipationStatus:
               type: string
-              enum: [NOT_SUBMITTED, PENDING_REVIEW, APPROVED, REJECTED, SCHEDULED, ACTIVE, CLOSED, CANCELLED]
+              enum: [NOT_SUBMITTED, PENDING_REVIEW, APPROVED, REJECTED, SCHEDULED, ACTIVE, PAUSED, CLOSED, CANCELLED]
             createdAt:
               type: string
               format: date-time
@@ -5506,6 +5661,52 @@ components:
           type: string
           format: date-time
 
+    AuctionOffer:
+      type: object
+      required: [id, auctionId, bidId, bidderId, bidAmountEtb, status, paymentReportStatus, responseDeadlineAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        auctionId:
+          type: string
+          format: uuid
+        bidId:
+          type: string
+          format: uuid
+        bidderId:
+          type: string
+          format: uuid
+        bidAmountEtb:
+          type: number
+        status:
+          type: string
+          enum: [PENDING_RESPONSE, AWAITING_PAYMENT_REPORT, PAYMENT_REPORTED, RESPONSE_DEADLINE_MISSED, PAYMENT_DEADLINE_MISSED, DECLINED, FAILED, CANCELLED]
+        paymentReportStatus:
+          type: string
+          enum: [NOT_REPORTED, REPORTED_PAID, REPORTED_NOT_PAID, DEADLINE_MISSED]
+        responseDeadlineAt:
+          type: string
+          format: date-time
+        paymentReportDeadlineAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        respondedAt:
+          type: string
+          format: date-time
+          nullable: true
+        paymentReportedAt:
+          type: string
+          format: date-time
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+
     AuctionDetail:
       type: object
       required: [id, artworkId, status, startingPriceEtb, currentHighBidEtb, minIncrementEtb, endsAt]
@@ -5516,7 +5717,7 @@ components:
           type: string
         status:
           type: string
-          enum: [SCHEDULED, LIVE, CLOSED, CANCELLED]
+          enum: [PENDING_REVIEW, APPROVED, REJECTED, SCHEDULED, ACTIVE, PAUSED, CLOSED, CANCELLED]
         startingPriceEtb:
           type: number
         currentHighBidEtb:

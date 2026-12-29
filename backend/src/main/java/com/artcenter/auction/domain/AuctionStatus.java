@@ -7,6 +7,7 @@ public enum AuctionStatus {
     REJECTED,
     SCHEDULED,
     ACTIVE,
+    PAUSED,
     CLOSED,
     CANCELLED
 }

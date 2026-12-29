@@ -4,6 +4,7 @@ package com.artcenter.auction.application;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.artwork.application.ArtworkStatusService;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.communication.application.PlatformNotificationEvent;
 import com.artcenter.communication.domain.NotificationCategory;
@@ -33,11 +34,14 @@ class AuctionModerationServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+        @Mock
+        private ArtworkStatusService artworkStatusService;
+
     private AuctionModerationService service;
 
     @BeforeEach
     void setUp() {
-        service = new AuctionModerationService(auctionRepository, eventPublisher);
+        service = new AuctionModerationService(auctionRepository, eventPublisher, artworkStatusService);
     }
 
     @Test
@@ -65,7 +69,8 @@ class AuctionModerationServiceTest {
         service.cancelAuction(auctionId, reportId);
 
         assertEquals(AuctionStatus.CANCELLED, auction.getStatus());
-        assertNotNull(auction.getClosedAt());
+        assertNotNull(auction.getCancelledAt());
+        assertTrue(auction.getCancellationReason().startsWith("Cancelled following moderation review. Report "));
 
         verify(auctionRepository).save(auction);
 

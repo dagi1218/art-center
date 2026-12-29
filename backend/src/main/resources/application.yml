@@ -120,6 +120,8 @@ artcenter:
   auction:
     scheduling:
       interval-ms: ${AUCTION_SCHEDULING_INTERVAL_MS:30000}
+    winner-response-deadline-hours: ${AUCTION_WINNER_RESPONSE_DEADLINE_HOURS:48}
+    payment-report-deadline-hours: ${AUCTION_PAYMENT_REPORT_DEADLINE_HOURS:72}
     pricing:
       minimum-price: ${AUCTION_MINIMUM_PRICE:0.01}
       maximum-price: ${AUCTION_MAXIMUM_PRICE:999999999999.99}

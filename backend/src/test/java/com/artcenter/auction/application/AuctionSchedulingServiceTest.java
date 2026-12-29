@@ -85,6 +85,9 @@ class AuctionSchedulingServiceTest {
 
         auction.approve();
 
+        when(auctionRepository.findByIdForUpdate(auction.getId()))
+                .thenReturn(Optional.of(auction));
+
         when(auctionRepository.findByStatusAndStartsAtAfter(
                 eq(AuctionStatus.APPROVED),
                 any(Instant.class)
@@ -120,6 +123,9 @@ class AuctionSchedulingServiceTest {
         );
 
         auction.approve();
+
+        when(auctionRepository.findByIdForUpdate(auction.getId()))
+                .thenReturn(Optional.of(auction));
 
         when(auctionRepository.findByStatusAndStartsAtAfter(
                 eq(AuctionStatus.APPROVED),
@@ -157,6 +163,9 @@ class AuctionSchedulingServiceTest {
 
         auction.approve();
         auction.schedule();
+
+        when(auctionRepository.findByIdForUpdate(auction.getId()))
+                .thenReturn(Optional.of(auction));
 
         when(auctionRepository.findByStatusAndStartsAtAfter(
                 eq(AuctionStatus.APPROVED),

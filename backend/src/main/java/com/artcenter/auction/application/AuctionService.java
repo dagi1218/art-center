@@ -1,11 +1,14 @@
 package com.artcenter.auction.application;
 
 import com.artcenter.auction.api.AuctionResponse;
+import com.artcenter.auction.api.ExtendAuctionRequest;
 import com.artcenter.auction.api.CreateAuctionRequest;
 import com.artcenter.auction.api.UpdateAuctionPricingRequest;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
+import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.auction.infrastructure.BidRepository;
 import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.domain.Visibility;
@@ -14,10 +17,14 @@ import com.artcenter.artwork.application.ArtworkStatusService;
 import com.artcenter.artwork.application.ArtworkVisibilityPolicy;
 import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.communication.application.PlatformNotificationEvent;
+import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.identity.application.CurrentUserPort;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
+import com.artcenter.sales.application.SalesCommitmentPort;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +32,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -34,6 +43,7 @@ public class AuctionService {
     private static final List<AuctionStatus> PUBLIC_AUCTION_STATUSES = List.of(
             AuctionStatus.SCHEDULED,
             AuctionStatus.ACTIVE,
+            AuctionStatus.PAUSED,
             AuctionStatus.CLOSED
     );
 
@@ -43,6 +53,10 @@ public class AuctionService {
     private final AuctionPricingValidator pricingValidator;
     private final ArtworkStatusService artworkStatusService;
     private final ArtworkVisibilityPolicy visibilityPolicy;
+        private final BidRepository bidRepository;
+        private final SalesCommitmentPort salesCommitmentPort;
+        private final AuditTrailPort auditTrail;
+        private final ApplicationEventPublisher eventPublisher;
 
     public AuctionService(
             AuctionRepository auctionRepository,
@@ -50,7 +64,11 @@ public class AuctionService {
             CurrentUserPort currentUserPort,
             AuctionPricingValidator pricingValidator,
             ArtworkStatusService artworkStatusService,
-            ArtworkVisibilityPolicy visibilityPolicy
+            ArtworkVisibilityPolicy visibilityPolicy,
+            BidRepository bidRepository,
+            SalesCommitmentPort salesCommitmentPort,
+            AuditTrailPort auditTrail,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.auctionRepository = auctionRepository;
         this.artworkRepository = artworkRepository;
@@ -58,17 +76,22 @@ public class AuctionService {
         this.pricingValidator = pricingValidator;
         this.artworkStatusService = artworkStatusService;
         this.visibilityPolicy = visibilityPolicy;
+        this.bidRepository = bidRepository;
+        this.salesCommitmentPort = salesCommitmentPort;
+        this.auditTrail = auditTrail;
+        this.eventPublisher = eventPublisher;
     }
 
     /** Cross-module query used by artwork archival to respect active auction commitments. */
     @Transactional(readOnly = true)
     public boolean hasActiveCommitment(UUID artworkId) {
-        return auctionRepository.findByArtworkId(artworkId)
-                .map(auction -> auction.getStatus() == AuctionStatus.PENDING_REVIEW
-                        || auction.getStatus() == AuctionStatus.APPROVED
-                        || auction.getStatus() == AuctionStatus.SCHEDULED
-                        || auction.getStatus() == AuctionStatus.ACTIVE)
-                .orElse(false);
+        return auctionRepository.existsByArtworkIdAndStatusIn(artworkId, List.of(
+                AuctionStatus.PENDING_REVIEW,
+                AuctionStatus.APPROVED,
+                AuctionStatus.SCHEDULED,
+                AuctionStatus.ACTIVE,
+                AuctionStatus.PAUSED
+        ));
     }
 
     @Transactional(readOnly = true)
@@ -167,8 +190,24 @@ public class AuctionService {
         // 4. Check whether the artwork is eligible for auction.
         validateArtworkEligibility(artwork);
 
+        if (salesCommitmentPort.hasActiveReservation(artwork.getId())) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_RESERVED",
+                    "The artwork has an active direct-sale reservation.");
+        }
+
+        if ("Sold".equals(artwork.getCommercialStatus())) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_NOT_RELISTABLE",
+                    "A sold or completed auction artwork cannot be relisted.");
+        }
+
         // 5. Prevent duplicate auction creation.
-        if (auctionRepository.existsByArtworkId(artwork.getId())) {
+        if (auctionRepository.existsByArtworkIdAndStatusIn(artwork.getId(), List.of(
+                AuctionStatus.PENDING_REVIEW,
+                AuctionStatus.APPROVED,
+                AuctionStatus.SCHEDULED,
+                AuctionStatus.ACTIVE,
+                AuctionStatus.PAUSED
+        ))) {
             throw new DomainException(
                     HttpStatus.CONFLICT,
                     "AUCTION_ALREADY_EXISTS",
@@ -306,7 +345,7 @@ public class AuctionService {
 
         validateAdminAuthorization(user);
 
-        Auction auction = auctionRepository.findById(auctionId)
+        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
                 .orElseThrow(() -> new DomainException(
                         HttpStatus.NOT_FOUND,
                         "AUCTION_NOT_FOUND",
@@ -327,7 +366,7 @@ public class AuctionService {
 
         validateAdminAuthorization(user);
 
-        Auction auction = auctionRepository.findById(auctionId)
+        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
                 .orElseThrow(() -> new DomainException(
                         HttpStatus.NOT_FOUND,
                         "AUCTION_NOT_FOUND",
@@ -341,6 +380,155 @@ public class AuctionService {
         auctionRepository.save(auction);
 
         return AuctionResponse.from(auction);
+    }
+
+    public AuctionResponse cancelAuction(UUID auctionId, String reason) {
+        AuthenticatedUserSummary user = currentUserPort.requireCurrentUser();
+                boolean owner = user.hasRole("ARTIST");
+                if (!owner && !user.hasRole("ADMIN")) {
+                        throw new DomainException(HttpStatus.FORBIDDEN, "AUCTION_CANCELLATION_FORBIDDEN",
+                                        "Only the artist or an administrator can cancel this auction.");
+                }
+                return cancelAuctionAsUser(auctionId, reason, user, owner);
+        }
+
+        public AuctionResponse cancelAuctionByAdmin(UUID auctionId, String reason) {
+                AuthenticatedUserSummary admin = requireAdmin();
+                return cancelAuctionAsUser(auctionId, reason, admin, false);
+        }
+
+        private AuctionResponse cancelAuctionAsUser(
+                        UUID auctionId,
+                        String reason,
+                        AuthenticatedUserSummary user,
+                        boolean mayCancelAsArtist
+        ) {
+        Auction auction = auctionRepository.findByIdForUpdate(auctionId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
+                        "AUCTION_NOT_FOUND", "Auction was not found."));
+        boolean admin = user.hasRole("ADMIN");
+                boolean owner = mayCancelAsArtist && auction.getArtistId().equals(user.id());
+                if (!owner && !admin) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "AUCTION_CANCELLATION_FORBIDDEN",
+                    "Only the artist or an administrator can cancel this auction.");
+        }
+
+        if (auction.getStatus() == AuctionStatus.CLOSED || auction.getStatus() == AuctionStatus.CANCELLED) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_CANNOT_BE_CANCELLED",
+                    "A closed or cancelled auction cannot be cancelled.");
+        }
+
+        boolean hasValidBids = bidRepository.existsByAuctionIdAndStatus(
+                auctionId, com.artcenter.auction.domain.BidStatus.ACTIVE);
+        if (hasValidBids && !admin) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_HAS_VALID_BIDS",
+                    "An auction with valid bids requires administrator approval to cancel.");
+        }
+
+        AuctionStatus previousStatus = auction.getStatus();
+        String normalizedReason = reason == null ? null : reason.trim();
+        auction.cancel(normalizedReason, user.id(), Instant.now());
+        artworkStatusService.transitionAuctionFromSchedule(
+                auction.getArtworkId(), AuctionParticipationStatus.CANCELLED,
+                auction.getArtistId(), normalizedReason);
+        auditTrail.record(user.id(), "AUCTION_CANCELLED", "AUCTION", auctionId.toString(),
+                previousStatus.name(), AuctionStatus.CANCELLED.name(), normalizedReason);
+        notifyAuctionParticipants(auction, "AUCTION_CANCELLED", "Auction cancelled",
+                "This auction was cancelled. Accepted bid history has been retained. Reason: " + normalizedReason);
+        return AuctionResponse.from(auction);
+    }
+
+    public AuctionResponse pauseAuction(UUID auctionId, String reason) {
+        AuthenticatedUserSummary admin = requireAdmin();
+        String normalizedReason = validateInterventionReason(reason);
+        Auction auction = lockAuction(auctionId);
+        AuctionStatus previous = auction.getStatus();
+        auction.pause(Instant.now());
+        artworkStatusService.transitionAuctionForAdmin(auction.getArtworkId(), AuctionParticipationStatus.PAUSED,
+                "Auction paused: " + normalizedReason);
+        auditTrail.record(admin.id(), "AUCTION_PAUSED", "AUCTION", auctionId.toString(), previous.name(),
+                AuctionStatus.PAUSED.name(), normalizedReason);
+        notifyAuctionParticipants(auction, "AUCTION_PAUSED", "Auction temporarily paused",
+                "Bidding is temporarily paused while an operational issue is reviewed. Accepted bids remain recorded. Reason: "
+                        + normalizedReason);
+        return AuctionResponse.from(auction);
+    }
+
+    public AuctionResponse extendAuction(UUID auctionId, ExtendAuctionRequest request) {
+        AuthenticatedUserSummary admin = requireAdmin();
+        String normalizedReason = validateInterventionReason(request.reason());
+                if (request.endsAt() == null) {
+                        throw new DomainException(HttpStatus.BAD_REQUEST, "INVALID_AUCTION_EXTENSION",
+                                        "A revised auction end time is required.");
+                }
+        Auction auction = lockAuction(auctionId);
+        Instant previousEnd = auction.getEndsAt();
+        if (auction.getStatus() == AuctionStatus.ACTIVE && !request.endsAt().isAfter(Instant.now())) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "INVALID_AUCTION_EXTENSION",
+                    "An active auction's revised end time must be in the future.");
+        }
+        auction.extend(request.endsAt());
+        auditTrail.record(admin.id(), "AUCTION_EXTENDED", "AUCTION", auctionId.toString(), previousEnd.toString(),
+                auction.getEndsAt().toString(), normalizedReason);
+        notifyAuctionParticipants(auction, "AUCTION_EXTENDED", "Auction closing time extended",
+                "The auction closing time was extended to " + auction.getEndsAt() + ". Reason: " + normalizedReason);
+        return AuctionResponse.from(auction);
+    }
+
+    public AuctionResponse recoverAuction(UUID auctionId, String reason) {
+        AuthenticatedUserSummary admin = requireAdmin();
+        String normalizedReason = validateInterventionReason(reason);
+        Auction auction = lockAuction(auctionId);
+        AuctionStatus priorStatus = auction.getPausedFromStatus();
+        AuctionStatus recoveredStatus = auction.recover(Instant.now());
+        artworkStatusService.transitionAuctionForAdmin(auction.getArtworkId(),
+                AuctionParticipationStatus.valueOf(recoveredStatus.name()), "Auction recovered: " + normalizedReason);
+        auditTrail.record(admin.id(), "AUCTION_RECOVERED", "AUCTION", auctionId.toString(), AuctionStatus.PAUSED.name(),
+                recoveredStatus.name(), normalizedReason + " (recovered from " + priorStatus + ")");
+        notifyAuctionParticipants(auction, "AUCTION_RECOVERED", "Auction resumed",
+                "The auction has resumed. Its schedule was shifted to account for the paused interval. Reason: "
+                        + normalizedReason);
+        return AuctionResponse.from(auction);
+    }
+
+    private AuthenticatedUserSummary requireAdmin() {
+        AuthenticatedUserSummary user = currentUserPort.requireCurrentUser();
+        validateAdminAuthorization(user);
+        return user;
+    }
+
+    private Auction lockAuction(UUID auctionId) {
+        return auctionRepository.findByIdForUpdate(auctionId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
+                        "AUCTION_NOT_FOUND", "Auction was not found."));
+    }
+
+    private String validateInterventionReason(String reason) {
+        if (reason == null || reason.isBlank() || reason.trim().length() > 500) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "AUCTION_INTERVENTION_REASON_REQUIRED",
+                    "A reason of up to 500 characters is required for an auction intervention.");
+        }
+        return reason.trim();
+    }
+
+    private void notifyAuctionParticipants(Auction auction, String eventType, String title, String body) {
+        Set<UUID> recipients = new LinkedHashSet<>();
+                String interventionId = UUID.randomUUID().toString();
+        recipients.add(auction.getArtistId());
+        bidRepository.findAllByAuctionIdOrderByCreatedAtDescIdDesc(auction.getId()).stream()
+                .map(com.artcenter.auction.domain.Bid::getBidderId)
+                .forEach(recipients::add);
+        for (UUID recipientId : recipients) {
+            eventPublisher.publishEvent(new PlatformNotificationEvent(
+                    NotificationCategory.AUCTIONS,
+                    recipientId,
+                    title,
+                    body,
+                    eventType,
+                    auction.getId() + ":" + interventionId + ":" + recipientId + ":" + eventType,
+                    Instant.now()
+            ));
+        }
     }
 
     private void validateAdminAuthorization(AuthenticatedUserSummary user) {

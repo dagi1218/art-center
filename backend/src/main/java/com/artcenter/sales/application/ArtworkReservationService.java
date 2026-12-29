@@ -12,6 +12,7 @@ import com.artcenter.sales.domain.ArtworkReservation;
 import com.artcenter.sales.domain.PurchaseAgreement;
 import com.artcenter.sales.infrastructure.ArtworkReservationRepository;
 import com.artcenter.sales.infrastructure.PurchaseAgreementRepository;
+import com.artcenter.sales.infrastructure.CommercialTransactionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,17 +20,22 @@ import java.util.UUID;
 
 @Service
 @Transactional
-public class ArtworkReservationService {
+public class ArtworkReservationService implements SalesCommitmentPort {
     private final ArtworkRepository artworks;
     private final ArtworkReservationRepository reservations;
     private final PurchaseAgreementRepository agreements;
     private final AuctionRepository auctions;
+    private final com.artcenter.auction.infrastructure.AuctionSaleOfferRepository auctionOffers;
+    private final CommercialTransactionRepository transactions;
     private final CurrentUserPort users;
 
     public ArtworkReservationService(ArtworkRepository artworks, ArtworkReservationRepository reservations,
-            PurchaseAgreementRepository agreements, AuctionRepository auctions, CurrentUserPort users) {
+            PurchaseAgreementRepository agreements, AuctionRepository auctions,
+            com.artcenter.auction.infrastructure.AuctionSaleOfferRepository auctionOffers,
+            CommercialTransactionRepository transactions,
+            CurrentUserPort users) {
         this.artworks = artworks; this.reservations = reservations; this.agreements = agreements;
-        this.auctions = auctions; this.users = users;
+        this.auctions = auctions; this.auctionOffers = auctionOffers; this.transactions = transactions; this.users = users;
     }
 
     public ArtworkReservationResponse reserve(UUID artworkId, ReserveArtworkRequest request) {
@@ -70,6 +76,10 @@ public class ArtworkReservationService {
                 new DomainException(HttpStatus.NOT_FOUND, "RESERVATION_NOT_FOUND", "Reservation was not found."));
         Artwork artwork = lockArtwork(reservation.getArtworkId());
         if (!reservation.getStatus().equals("ACTIVE")) throw conflict("RESERVATION_NOT_ACTIVE", "This reservation is already closed.");
+        if (transactions.existsByArtworkIdAndStatus(reservation.getArtworkId(),
+                com.artcenter.sales.domain.CommercialTransaction.Status.AWAITING_CONFIRMATION)) {
+            throw conflict("DIRECT_SALE_TRANSACTION_ACTIVE", "An active direct-sale transaction must be completed before releasing this reservation.");
+        }
         if (!actor.id().equals(artwork.getArtistId()) && !actor.id().equals(reservation.getBuyerId())) {
             throw new DomainException(HttpStatus.FORBIDDEN, "RESERVATION_PARTICIPANT_REQUIRED", "Only the artist or identified buyer can close this reservation.");
         }
@@ -94,10 +104,24 @@ public class ArtworkReservationService {
     }
     private void requireAvailable(Artwork artwork) {
         if (!"Available".equals(artwork.getCommercialStatus())) throw conflict("ARTWORK_NOT_AVAILABLE", "The artwork is not currently available for direct sale.");
+        if (hasActiveReservation(artwork.getId()))
+            throw conflict("ARTWORK_RESERVED", "The artwork already has an active direct-sale reservation.");
         if (auctions.existsByArtworkIdAndStatusIn(artwork.getId(), java.util.List.of(
                 com.artcenter.auction.domain.AuctionStatus.PENDING_REVIEW, com.artcenter.auction.domain.AuctionStatus.APPROVED,
                 com.artcenter.auction.domain.AuctionStatus.SCHEDULED, com.artcenter.auction.domain.AuctionStatus.ACTIVE)))
             throw conflict("ARTWORK_AUCTION_COMMITMENT", "The artwork has an active auction commitment.");
+        if (auctionOffers.existsCommitmentForArtwork(artwork.getId(), java.util.List.of(
+                com.artcenter.auction.domain.AuctionOfferStatus.PENDING_RESPONSE,
+                com.artcenter.auction.domain.AuctionOfferStatus.AWAITING_PAYMENT_REPORT,
+                com.artcenter.auction.domain.AuctionOfferStatus.PAYMENT_REPORTED,
+                com.artcenter.auction.domain.AuctionOfferStatus.PAYMENT_DEADLINE_MISSED)))
+            throw conflict("ARTWORK_AUCTION_WINNER_COMMITMENT", "The artwork has an unresolved auction winner commitment.");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasActiveReservation(UUID artworkId) {
+        return reservations.findByArtworkIdAndStatus(artworkId, "ACTIVE").isPresent();
     }
     private DomainException conflict(String code, String message) { return new DomainException(HttpStatus.CONFLICT, code, message); }
 }
