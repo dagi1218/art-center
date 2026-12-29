@@ -103,14 +103,51 @@ public class ExhibitionService {
     @Transactional(readOnly = true)
     public ExhibitionResponse get(UUID id) {
         ExhibitionResponse exhibition = getById(id);
-        if ("PRIVATE".equals(exhibition.visibility())) {
-            AuthenticatedUserSummary actor = users.findCurrentUser().orElse(null);
-            boolean allowed = actor != null && (actor.id().equals(exhibition.createdById())
-                    || actor.id().equals(exhibition.assignedCuratorId())
-                    || ("INSTITUTION".equals(exhibition.organizerType()) && actor.hasRole("INSTITUTION_REP")));
-            if (!allowed) throw new DomainException(HttpStatus.NOT_FOUND, "EXHIBITION_NOT_FOUND", "Exhibition was not found.");
-        }
+        AuthenticatedUserSummary actor = users.findCurrentUser().orElse(null);
+        boolean manager = actor != null && canManage(exhibition, actor);
+        boolean publishedStatus = List.of("UPCOMING", "ACTIVE", "CLOSED").contains(exhibition.status());
+        boolean visible = manager || (publishedStatus && !"PRIVATE".equals(exhibition.visibility()));
+        if (!visible) throw new DomainException(HttpStatus.NOT_FOUND, "EXHIBITION_NOT_FOUND", "Exhibition was not found.");
         return exhibition;
+    }
+
+    @Transactional(readOnly = true)
+    public ExhibitionPageResponse browse(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw bad("INVALID_PAGINATION", "Page must be nonnegative and size must be between 1 and 100.");
+        long total = jdbc.queryForObject("SELECT COUNT(*) FROM exhibitions WHERE visibility = 'PUBLIC' AND status IN ('UPCOMING', 'ACTIVE', 'CLOSED')", Long.class);
+        var items = jdbc.query("SELECT * FROM exhibitions WHERE visibility = 'PUBLIC' AND status IN ('UPCOMING', 'ACTIVE', 'CLOSED') ORDER BY starts_at NULLS LAST, created_at DESC LIMIT ? OFFSET ?",
+                (rs, row) -> map(rs), size, (long) page * size);
+        return new ExhibitionPageResponse(items, page, size, total, (int) ((total + size - 1) / size));
+    }
+
+    @Transactional
+    public ExhibitionResponse transition(UUID id, ExhibitionLifecycleRequest request) {
+        AuthenticatedUserSummary actor = users.requireCurrentUser();
+        ExhibitionResponse exhibition = requireExhibitionManager(id, actor);
+        String next = normalize(request.status());
+        if (!allowedTransition(exhibition.status(), next)) {
+            throw new DomainException(HttpStatus.CONFLICT, "INVALID_EXHIBITION_TRANSITION",
+                    "The requested exhibition lifecycle transition is not permitted.");
+        }
+        jdbc.update("UPDATE exhibitions SET status = ?, updated_at = NOW() WHERE id = ?", next, id);
+        history(id, actor.id(), "LIFECYCLE_CHANGED", exhibition.status(), next, request.reason());
+        audit.record(actor.id(), "EXHIBITION_LIFECYCLE_CHANGED", "exhibition", id.toString(), exhibition.status(), next, request.reason());
+        return getById(id);
+    }
+
+    @Transactional
+    public ExhibitionResponse setVisibility(UUID id, String rawVisibility) {
+        AuthenticatedUserSummary actor = users.requireCurrentUser();
+        ExhibitionResponse exhibition = requireExhibitionManager(id, actor);
+        String visibility = normalize(rawVisibility);
+        if (!List.of("PUBLIC", "UNLISTED", "PRIVATE").contains(visibility)) {
+            throw bad("INVALID_EXHIBITION_VISIBILITY", "Visibility must be PUBLIC, UNLISTED, or PRIVATE.");
+        }
+        jdbc.update("UPDATE exhibitions SET visibility = ?, updated_at = NOW() WHERE id = ?", visibility, id);
+        history(id, actor.id(), "VISIBILITY_CHANGED", exhibition.visibility(), visibility, null);
+        audit.record(actor.id(), "EXHIBITION_VISIBILITY_CHANGED", "exhibition", id.toString(), exhibition.visibility(), visibility,
+                "Organizer changed exhibition visibility.");
+        return getById(id);
     }
 
     @Transactional
@@ -199,6 +236,24 @@ public class ExhibitionService {
             throw forbidden("Only the assigned active curator can manage this exhibition.");
         }
         return exhibition;
+    }
+
+    private boolean canManage(ExhibitionResponse exhibition, AuthenticatedUserSummary actor) {
+        if ("CURATOR".equals(exhibition.organizerType())) {
+            return actor.hasRole("CURATOR") && actor.id().equals(exhibition.assignedCuratorId());
+        }
+        return institutionAuthorization.canOrganizeExhibition(exhibition.organizerId(), actor.id());
+    }
+
+    private boolean allowedTransition(String current, String next) {
+        return switch (current) {
+            case "DRAFT" -> List.of("UNDER_REVIEW", "CANCELLED").contains(next);
+            case "UNDER_REVIEW" -> List.of("UPCOMING", "REJECTED", "CANCELLED").contains(next);
+            case "UPCOMING" -> List.of("ACTIVE", "CANCELLED").contains(next);
+            case "ACTIVE" -> List.of("CLOSED", "CANCELLED").contains(next);
+            case "CLOSED", "REJECTED", "CANCELLED" -> "ARCHIVED".equals(next);
+            default -> false;
+        };
     }
 
     private ExhibitionResponse getById(UUID id) {

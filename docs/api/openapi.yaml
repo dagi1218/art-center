@@ -1960,7 +1960,8 @@ paths:
   # ---------------------------------------------------------------------------
   /exhibitions:
     get:
-      summary: Browse public and open-call exhibitions (ART-61)
+      summary: Browse discoverable public exhibitions (ART-60)
+      description: Returns only PUBLIC exhibitions in UPCOMING, ACTIVE, or CLOSED states. UNLISTED and PRIVATE exhibitions are excluded.
       tags: [Exhibitions]
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -2038,6 +2039,71 @@ paths:
                 $ref: "#/components/schemas/ExhibitionDetail"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /exhibitions/{exhibitionId}/lifecycle:
+    post:
+      summary: Transition an exhibition through its permitted lifecycle (ART-60)
+      x-required-roles: [CURATOR, INSTITUTION_REP]
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [UNDER_REVIEW, UPCOMING, ACTIVE, CLOSED, ARCHIVED, REJECTED, CANCELLED]
+                reason:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "200":
+          description: Lifecycle transition recorded in exhibition history and audit log
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExhibitionDetail"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /exhibitions/{exhibitionId}/visibility:
+    patch:
+      summary: Change exhibition visibility (ART-60)
+      x-required-roles: [CURATOR, INSTITUTION_REP]
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [visibility]
+              properties:
+                visibility:
+                  type: string
+                  enum: [PUBLIC, UNLISTED, PRIVATE]
+      responses:
+        "200":
+          description: Visibility changed and recorded in exhibition history and audit log
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExhibitionDetail"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /exhibitions/{exhibitionId}/submissions:
     post:

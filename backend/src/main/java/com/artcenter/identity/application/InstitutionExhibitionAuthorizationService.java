@@ -38,4 +38,14 @@ public class InstitutionExhibitionAuthorizationService implements InstitutionExh
                     "An active manager or curator delegate permission is required for this institution.");
         }
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canOrganizeExhibition(UUID institutionId, UUID actorId) {
+        return institutions.findById(institutionId)
+                .filter(Institution::isVerified)
+                .flatMap(ignored -> representatives.findByInstitutionIdAndUserIdAndStatus(institutionId, actorId, "ACTIVE"))
+                .map(InstitutionRepresentative::canEditProfile)
+                .orElse(false);
+    }
 }
