@@ -2,7 +2,7 @@
 package com.artcenter.admin.application;
 
 import com.artcenter.communication.domain.NotificationGenerationFailure;
-import com.artcenter.communication.infrastructure.NotificationGenerationFailureRepository;
+import com.artcenter.communication.application.NotificationGenerationFailureQueryPort;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
@@ -19,19 +19,19 @@ import static org.mockito.Mockito.*;
 
 class NotificationGenerationAdminServiceTest {
 
-    private NotificationGenerationFailureRepository repository;
+    private NotificationGenerationFailureQueryPort failureQueryPort;
     private CurrentUserPort currentUserPort;
     private AuthenticatedUserSummary currentUser;
     private NotificationGenerationAdminService service;
 
     @BeforeEach
     void setUp() {
-        repository = mock(NotificationGenerationFailureRepository.class);
+        failureQueryPort = mock(NotificationGenerationFailureQueryPort.class);
         currentUserPort = mock(CurrentUserPort.class);
         currentUser = mock(AuthenticatedUserSummary.class);
 
         service = new NotificationGenerationAdminService(
-                repository,
+                failureQueryPort,
                 currentUserPort
         );
 
@@ -51,7 +51,7 @@ class NotificationGenerationAdminServiceTest {
                         Instant.now()
                 );
 
-        when(repository.findTop100ByOrderByFailedAtDesc())
+        when(failureQueryPort.findTop100Recent())
                 .thenReturn(List.of(failure));
 
         var failures = service.getRecentFailures();
@@ -64,7 +64,7 @@ class NotificationGenerationAdminServiceTest {
         assertThat(failures.get(0).correlationId())
                 .isEqualTo("correlation-123");
 
-        verify(repository).findTop100ByOrderByFailedAtDesc();
+        verify(failureQueryPort).findTop100Recent();
     }
 
     @Test
@@ -75,6 +75,6 @@ class NotificationGenerationAdminServiceTest {
                 .isInstanceOf(DomainException.class)
                 .hasMessage("Administrator access is required.");
 
-        verify(repository, never()).findTop100ByOrderByFailedAtDesc();
+        verify(failureQueryPort, never()).findTop100Recent();
     }
 }

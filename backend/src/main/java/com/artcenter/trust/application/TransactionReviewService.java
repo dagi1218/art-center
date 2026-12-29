@@ -3,9 +3,9 @@ package com.artcenter.trust.application;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.identity.application.CurrentUserPort;
-import com.artcenter.identity.infrastructure.UserAccountRepository;
+import com.artcenter.identity.application.UserDisplayNameLookupPort;
+import com.artcenter.sales.application.CommercialTransactionLookupPort;
 import com.artcenter.sales.domain.CommercialTransaction;
-import com.artcenter.sales.infrastructure.CommercialTransactionRepository;
 import com.artcenter.trust.api.*;
 import com.artcenter.trust.domain.TransactionReview;
 import com.artcenter.trust.infrastructure.TransactionReviewRepository;
@@ -18,13 +18,13 @@ import java.util.UUID;
 @Service @Transactional
 public class TransactionReviewService {
     private final TransactionReviewRepository reviews;
-    private final CommercialTransactionRepository transactions;
+    private final CommercialTransactionLookupPort transactions;
     private final CurrentUserPort users;
-    private final UserAccountRepository accounts;
+    private final UserDisplayNameLookupPort displayNames;
     private final AuditTrailPort auditTrail;
-    public TransactionReviewService(TransactionReviewRepository reviews, CommercialTransactionRepository transactions,
-            CurrentUserPort users, UserAccountRepository accounts, AuditTrailPort auditTrail) {
-        this.reviews=reviews; this.transactions=transactions; this.users=users; this.accounts=accounts; this.auditTrail=auditTrail;
+    public TransactionReviewService(TransactionReviewRepository reviews, CommercialTransactionLookupPort transactions,
+            CurrentUserPort users, UserDisplayNameLookupPort displayNames, AuditTrailPort auditTrail) {
+        this.reviews=reviews; this.transactions=transactions; this.users=users; this.displayNames=displayNames; this.auditTrail=auditTrail;
     }
     public ReviewResponse submit(CreateReviewRequest request) {
         UUID reviewer=users.requireCurrentUser().id();
@@ -59,5 +59,5 @@ public class TransactionReviewService {
                 .map(r->ReviewResponse.from(r,displayName(r.getReviewerId())));
         return ReviewPageResponse.from(result);
     }
-    private String displayName(UUID userId) { return accounts.findById(userId).map(u->(u.getFirstName()+" "+u.getLastName()).trim()).orElse("ArtCenter member"); }
+    private String displayName(UUID userId) { return displayNames.findDisplayNameById(userId).orElse("ArtCenter member"); }
 }

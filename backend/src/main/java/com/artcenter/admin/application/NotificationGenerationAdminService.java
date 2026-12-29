@@ -2,7 +2,7 @@ package com.artcenter.admin.application;
 
 import com.artcenter.admin.api.NotificationGenerationFailureResponse;
 import com.artcenter.common.exception.DomainException;
-import com.artcenter.communication.infrastructure.NotificationGenerationFailureRepository;
+import com.artcenter.communication.application.NotificationGenerationFailureQueryPort;
 import com.artcenter.identity.application.CurrentUserPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,14 +13,14 @@ import java.util.List;
 @Service
 public class NotificationGenerationAdminService {
 
-    private final NotificationGenerationFailureRepository repository;
+    private final NotificationGenerationFailureQueryPort failureQueryPort;
     private final CurrentUserPort currentUserPort;
 
     public NotificationGenerationAdminService(
-            NotificationGenerationFailureRepository repository,
+            NotificationGenerationFailureQueryPort failureQueryPort,
             CurrentUserPort currentUserPort
     ) {
-        this.repository = repository;
+        this.failureQueryPort = failureQueryPort;
         this.currentUserPort = currentUserPort;
     }
 
@@ -36,7 +36,7 @@ public class NotificationGenerationAdminService {
             );
         }
 
-        return repository.findTop100ByOrderByFailedAtDesc()
+        return failureQueryPort.findTop100Recent()
                 .stream()
                 .map(NotificationGenerationFailureResponse::from)
                 .toList();
