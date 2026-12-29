@@ -2227,9 +2227,10 @@ paths:
   # ---------------------------------------------------------------------------
   /discovery/search:
     get:
-      summary: Search, filter, and sort public discovery results (ART-72, ART-73)
+      summary: Search, filter, and sort public discovery results (ART-72, ART-73, ART-60)
       description: >
-        Public keyword or phrase search. Results include only PUBLISHED/PUBLIC artworks
+        Public keyword or phrase search. Exhibition results include only PUBLIC exhibitions in
+        UPCOMING, ACTIVE, or CLOSED states. Results include only PUBLISHED/PUBLIC artworks
         that are not moderation-restricted or administratively restricted,
         PUBLIC artist profiles with an active ARTIST role, and non-REVOKED institutions.
         Empty or whitespace-only queries return an empty page. By default results retain the
@@ -2254,7 +2255,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [ALL, ARTWORKS, ARTISTS, INSTITUTIONS]
+            enum: [ALL, ARTWORKS, ARTISTS, INSTITUTIONS, EXHIBITIONS]
             default: ALL
         - name: medium
           in: query
@@ -5020,13 +5021,13 @@ components:
       properties:
         contentType:
           type: string
-          enum: [ARTWORK, ARTIST, INSTITUTION]
+          enum: [ARTWORK, ARTIST, INSTITUTION, EXHIBITION]
         id:
           type: string
           format: uuid
         title:
           type: string
-          description: Artwork title, artist display name, or institution name.
+          description: Artwork title, artist display name, institution name, or exhibition title.
         subtitle:
           type: string
           nullable: true

@@ -12,6 +12,8 @@ import com.artcenter.identity.application.ArtistProfileService;
 import com.artcenter.identity.application.InstitutionSearchResult;
 import com.artcenter.identity.application.InstitutionService;
 import com.artcenter.identity.domain.InstitutionType;
+import com.artcenter.exhibition.application.ExhibitionDiscoveryPort;
+import com.artcenter.exhibition.application.ExhibitionSearchResult;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -37,15 +39,18 @@ public class DiscoverySearchService {
     private final ArtworkService artworkService;
     private final ArtistProfileService artistProfileService;
     private final InstitutionService institutionService;
+    private final ExhibitionDiscoveryPort exhibitionDiscovery;
 
     public DiscoverySearchService(
             ArtworkService artworkService,
             ArtistProfileService artistProfileService,
-            InstitutionService institutionService
+            InstitutionService institutionService,
+            ExhibitionDiscoveryPort exhibitionDiscovery
     ) {
         this.artworkService = artworkService;
         this.artistProfileService = artistProfileService;
         this.institutionService = institutionService;
+        this.exhibitionDiscovery = exhibitionDiscovery;
     }
 
     @Transactional(readOnly = true)
@@ -121,6 +126,11 @@ public class DiscoverySearchService {
                             criteria.sort().name(),
                             pageable
                     )
+                    .map(this::toSearchHit)));
+        }
+        if (criteria.type() == SearchType.ALL || criteria.type() == SearchType.EXHIBITIONS) {
+            sources.add(new SearchSource(pageable -> exhibitionDiscovery.searchPublic(query,
+                            criteria.sort().name(), pageable)
                     .map(this::toSearchHit)));
         }
         return sources;
@@ -289,6 +299,15 @@ public class DiscoverySearchService {
         );
     }
 
+    private SearchHit toSearchHit(ExhibitionSearchResult result) {
+        return new SearchHit(
+                new DiscoverySearchItem(DiscoverySearchContentType.EXHIBITION, result.id(), result.title(),
+                        result.format(), snippet(result.description()), null, null, null, null, null,
+                        null, null, result.updatedAt()),
+                result.createdAt(), result.updatedAt()
+        );
+    }
+
     private SearchCriteria validateCriteria(DiscoverySearchQuery raw) {
         DiscoverySearchQuery criteria = raw == null
                 ? new DiscoverySearchQuery(null, null, null, null, null, null, null, null, null)
@@ -425,7 +444,7 @@ public class DiscoverySearchService {
             throw new DomainException(
                     HttpStatus.BAD_REQUEST,
                     "INVALID_SEARCH_TYPE",
-                    "Search type must be ALL, ARTWORKS, ARTISTS, or INSTITUTIONS."
+                    "Search type must be ALL, ARTWORKS, ARTISTS, INSTITUTIONS, or EXHIBITIONS."
             );
         }
     }
@@ -464,7 +483,8 @@ public class DiscoverySearchService {
         ALL,
         ARTWORKS,
         ARTISTS,
-        INSTITUTIONS
+        INSTITUTIONS,
+        EXHIBITIONS
     }
 
     private enum SearchSort {
