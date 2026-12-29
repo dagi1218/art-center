@@ -3,11 +3,14 @@ package com.artcenter.identity.application;
 import com.artcenter.admin.infrastructure.AuditLogRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.api.InstitutionProfileResponse;
+import com.artcenter.identity.api.InstitutionRepresentativeRequest;
 import com.artcenter.identity.api.InstitutionRequest;
 import com.artcenter.identity.domain.RepresentativeScope;
+import com.artcenter.identity.domain.UserRole;
 import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.InstitutionRepresentativeRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
+import com.artcenter.identity.infrastructure.UserRoleRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +40,9 @@ class InstitutionServiceTest {
 
     @Autowired
     private InstitutionRepresentativeRepository representativeRepository;
+
+    @Autowired
+    private UserRoleRepository userRoleRepository;
 
     @Autowired
     private AuditLogRepository auditLogRepository;
@@ -216,5 +222,39 @@ class InstitutionServiceTest {
                     assertThat(de.getStatus()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(de.getCode()).isEqualTo("INSTITUTION_ALREADY_EXISTS");
                 });
+    }
+
+    @Test
+    void managerCanGrantAndRevokeRepresentativePermissionWithAuditHistory() {
+        UserAccount manager = createUser("manager", true);
+        authenticateAs(manager);
+        InstitutionProfileResponse created = institutionService.createInstitution(new InstitutionRequest(
+                "New Horizons Gallery",
+                "GALLERY",
+                "Addis Ababa, Ethiopia",
+                "A gallery presenting emerging contemporary artists.",
+                null
+        ));
+        userRoleRepository.save(new UserRole(UUID.randomUUID(), manager.getId(), "INSTITUTION_REP", "ACTIVE"));
+        UserAccount delegate = createUser("delegate", true);
+
+        institutionService.setRepresentative(created.id(), new InstitutionRepresentativeRequest(
+                delegate.getId(), "CURATOR_DELEGATE", "ACTIVE"));
+
+        assertThat(representativeRepository.findByInstitutionIdAndUserIdAndStatus(
+                created.id(), delegate.getId(), "ACTIVE"
+        )).isPresent().get().satisfies(representative ->
+                assertThat(representative.getPermissionScope()).isEqualTo(RepresentativeScope.CURATOR_DELEGATE)
+        );
+
+        institutionService.setRepresentative(created.id(), new InstitutionRepresentativeRequest(
+                delegate.getId(), "CURATOR_DELEGATE", "REVOKED"));
+
+        assertThat(representativeRepository.findByInstitutionIdAndUserIdAndStatus(
+                created.id(), delegate.getId(), "ACTIVE"
+        )).isEmpty();
+        assertThat(auditLogRepository.findAll())
+                .extracting("action")
+                .contains("INSTITUTION_REPRESENTATIVE_PERMISSION_CHANGED");
     }
 }
