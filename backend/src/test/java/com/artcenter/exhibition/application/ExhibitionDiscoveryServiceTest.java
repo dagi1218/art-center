@@ -16,7 +16,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
@@ -43,7 +43,8 @@ class ExhibitionDiscoveryServiceTest {
                 exhibitionId, "Regional Voices", "A group show.", "PHYSICAL", now, now);
         when(jdbc.queryForObject(anyString(), eq(Long.class), anyString(), anyString(), anyString())).thenReturn(1L);
         doReturn(List.of(result)).when(jdbc).query(
-                contains("visibility = 'PUBLIC' AND status IN ('UPCOMING', 'ACTIVE', 'CLOSED')"),
+                argThat(sql -> sql.contains("visibility = 'PUBLIC'")
+                        && sql.contains("status IN ('UPCOMING', 'ACTIVE', 'CLOSED')")),
                 any(RowMapper.class), anyString(), anyString(), anyString(), any(Integer.class), any(Long.class));
 
         var page = service.searchPublic("regional", "NEWEST", PageRequest.of(0, 10));
@@ -51,7 +52,8 @@ class ExhibitionDiscoveryServiceTest {
         assertThat(page.getContent()).containsExactly(result);
         assertThat(page.getTotalElements()).isEqualTo(1);
         verify(jdbc).queryForObject(
-                contains("visibility = 'PUBLIC' AND status IN ('UPCOMING', 'ACTIVE', 'CLOSED')"),
+                argThat(sql -> sql.contains("visibility = 'PUBLIC'")
+                        && sql.contains("status IN ('UPCOMING', 'ACTIVE', 'CLOSED')")),
                 eq(Long.class), eq("%regional%"), eq("%regional%"), eq("%regional%"));
     }
 }
