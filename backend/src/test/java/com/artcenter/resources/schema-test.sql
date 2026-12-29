@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS exhibitions (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
+
 CREATE TABLE IF NOT EXISTS exhibition_proposals (
     id UUID PRIMARY KEY,
     proposer_id UUID NOT NULL,
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS exhibition_proposals (
     status VARCHAR(24) NOT NULL DEFAULT 'SUBMITTED',
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
+
 CREATE TABLE IF NOT EXISTS exhibition_invitations (
     id UUID PRIMARY KEY,
     exhibition_id UUID NOT NULL,
@@ -34,6 +36,7 @@ CREATE TABLE IF NOT EXISTS exhibition_invitations (
     invited_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     UNIQUE (exhibition_id, artist_id)
 );
+
 CREATE TABLE IF NOT EXISTS exhibition_submissions (
     id UUID PRIMARY KEY,
     exhibition_id UUID NOT NULL,
@@ -46,6 +49,7 @@ CREATE TABLE IF NOT EXISTS exhibition_submissions (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     UNIQUE (exhibition_id, artwork_id)
 );
+
 CREATE TABLE IF NOT EXISTS exhibition_history (
     id UUID PRIMARY KEY,
     exhibition_id UUID NOT NULL,
@@ -56,6 +60,7 @@ CREATE TABLE IF NOT EXISTS exhibition_history (
     reason TEXT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
+
 CREATE TABLE IF NOT EXISTS exhibition_selection_history (
     id UUID PRIMARY KEY,
     submission_id UUID NOT NULL,
