@@ -89,10 +89,10 @@ Authenticated users can follow public, eligible artist, curator, and institution
 public activity. Both list endpoints use `page` (default `0`) and `size` (default `20`, maximum
 `100`). The existing `/api/v1/artists/{artistId}/follow` route remains available for compatibility.
 
-The feed currently contains published public artwork activity from followed artists. Private,
-unlisted, archived, restricted, and non-public artist activity is excluded. The backend has no
-implemented exhibition activity source yet, so curator and institution follows are persisted and
-listed, but do not currently contribute exhibition events to the feed.
+The feed contains published public artwork activity from followed artists and public upcoming,
+active, or closed exhibitions organized by followed curators or institutions. Private and unlisted
+exhibitions are excluded. Private, unlisted, archived, restricted, and non-public artist activity is
+also excluded.
 
 Or run every service together in containers:
 ```bash

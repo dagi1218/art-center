@@ -2447,9 +2447,11 @@ paths:
     get:
       summary: Paginated eligible public activity from followed accounts (FR-DSC-008)
       description: >
-        Currently includes published public artworks from followed artists. Private, unlisted,
-        archived, moderation-restricted, administratively-restricted, and ineligible artist activity
-        is excluded. No eligible followed artists returns an empty page.
+        Includes published public artworks from followed artists and public UPCOMING, ACTIVE, or
+        CLOSED exhibitions organized by followed curators or institutions. Private and unlisted
+        exhibitions are excluded from the feed, as are private, unlisted, archived, moderation-
+        restricted, administratively-restricted, and ineligible artist activities. No eligible
+        followed activity returns an empty page.
       tags: [Discovery]
       security:
         - CookieAuth: []
@@ -4920,10 +4922,10 @@ components:
       properties:
         activityType:
           type: string
-          enum: [ARTWORK_PUBLISHED]
+          enum: [ARTWORK_PUBLISHED, EXHIBITION_UPDATED]
         actorAccountType:
           type: string
-          enum: [ARTIST]
+          enum: [ARTIST, CURATOR, INSTITUTION]
         actorAccountId:
           type: string
           format: uuid
@@ -4931,7 +4933,7 @@ components:
           type: string
         targetType:
           type: string
-          enum: [ARTWORK]
+          enum: [ARTWORK, EXHIBITION]
         targetId:
           type: string
           format: uuid
