@@ -18,6 +18,7 @@ import { NotificationInboxPanel } from "./NotificationInboxPanel";
 import { PendingArtistWorkspacePanel } from "./PendingArtistWorkspacePanel";
 import { PreferencesPanel } from "./PreferencesPanel";
 import { PrivacyLifecyclePanel } from "./PrivacyLifecyclePanel";
+import { TransactionsAndReviewsPanel } from "./TransactionsAndReviewsPanel";
 
 type DashboardTab =
   | "account"
@@ -25,6 +26,7 @@ type DashboardTab =
   | "artist-profile"
   | "artworks"
   | "commissions"
+  | "transactions"
   | "notifications"
   | "preferences"
   | "privacy"
@@ -44,6 +46,7 @@ interface TabDef {
 const ALL_TABS: TabDef[] = [
   { id: "account", label: "Account Profile" },
   { id: "commissions", label: "Commissions" },
+  { id: "transactions", label: "Transactions & Reviews" },
   { id: "notifications", label: "Notifications" },
   { id: "preferences", label: "Preferences" },
   { id: "privacy", label: "Privacy & Account" },
@@ -134,6 +137,8 @@ export function DashboardWorkspace() {
         <ArtistProfileEditorPanel />
       ) : currentTab === "commissions" ? (
         <CommissionsPanel />
+      ) : currentTab === "transactions" ? (
+        <TransactionsAndReviewsPanel />
       ) : currentTab === "preferences" ? (
         <PreferencesPanel />
       ) : currentTab === "privacy" ? (
