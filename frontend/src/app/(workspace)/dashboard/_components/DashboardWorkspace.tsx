@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
 import type { UserProfile } from "@/types/api";
 import { AccountProfilePanel } from "./AccountProfilePanel";
+import { AppealsAndReinstatementPanel } from "./AppealsAndReinstatementPanel";
 import { ArtistApplicationReviewPanel } from "./ArtistApplicationReviewPanel";
 import { ArtistArtworkManagementPanel } from "./ArtistArtworkManagementPanel";
 import { ArtistInvitationsPanel } from "./ArtistInvitationsPanel";
@@ -16,6 +17,7 @@ import { ModerationQueuePanel } from "./ModerationQueuePanel";
 import { NotificationInboxPanel } from "./NotificationInboxPanel";
 import { PendingArtistWorkspacePanel } from "./PendingArtistWorkspacePanel";
 import { PreferencesPanel } from "./PreferencesPanel";
+import { PrivacyLifecyclePanel } from "./PrivacyLifecyclePanel";
 
 type DashboardTab =
   | "account"
@@ -25,6 +27,8 @@ type DashboardTab =
   | "commissions"
   | "notifications"
   | "preferences"
+  | "privacy"
+  | "appeals"
   | "institutions"
   | "artist-reviews"
   | "governance"
@@ -42,6 +46,8 @@ const ALL_TABS: TabDef[] = [
   { id: "commissions", label: "Commissions" },
   { id: "notifications", label: "Notifications" },
   { id: "preferences", label: "Preferences" },
+  { id: "privacy", label: "Privacy & Account" },
+  { id: "appeals", label: "Appeals & Reinstatement" },
   { id: "pending-workspace", label: "Pending Artist Workspace" },
   { id: "artworks", label: "Artwork Portfolio", requiresRole: "ARTIST" },
   { id: "artist-profile", label: "Artist Profile", requiresRole: "ARTIST" },
@@ -130,6 +136,10 @@ export function DashboardWorkspace() {
         <CommissionsPanel />
       ) : currentTab === "preferences" ? (
         <PreferencesPanel />
+      ) : currentTab === "privacy" ? (
+        <PrivacyLifecyclePanel />
+      ) : currentTab === "appeals" ? (
+        <AppealsAndReinstatementPanel />
       ) : currentTab === "artist-reviews" ? (
         <ArtistApplicationReviewPanel />
       ) : currentTab === "governance" ? (
