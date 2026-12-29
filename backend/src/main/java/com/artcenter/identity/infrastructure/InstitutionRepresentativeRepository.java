@@ -14,6 +14,8 @@ public interface InstitutionRepresentativeRepository extends JpaRepository<Insti
             String status
     );
 
+    Optional<InstitutionRepresentative> findByInstitutionIdAndUserId(UUID institutionId, UUID userId);
+
     List<InstitutionRepresentative> findAllByUserIdAndStatus(UUID userId, String status);
 
     List<InstitutionRepresentative> findAllByInstitutionIdAndStatus(UUID institutionId, String status);

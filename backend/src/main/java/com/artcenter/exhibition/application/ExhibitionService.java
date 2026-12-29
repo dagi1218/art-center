@@ -187,9 +187,9 @@ public class ExhibitionService {
             throw new DomainException(HttpStatus.FORBIDDEN, "EXHIBITION_SUBMISSION_NOT_ALLOWED",
                     "This exhibition is not an open call and you do not have an active invitation.");
         }
-        if (List.of("CLOSED", "ARCHIVED", "CANCELLED", "REJECTED").contains(exhibition.status())) {
+        if (!List.of("UPCOMING", "ACTIVE").contains(exhibition.status())) {
             throw new DomainException(HttpStatus.CONFLICT, "EXHIBITION_NOT_ACCEPTING_SUBMISSIONS",
-                    "This exhibition is not accepting submissions.");
+                    "Submissions are accepted only while an exhibition is UPCOMING or ACTIVE.");
         }
         eligibleArtwork.requireOwnedEligibleArtwork(request.artworkId(), actor.id());
         UUID invitationId = invited ? jdbc.queryForObject("SELECT id FROM exhibition_invitations WHERE exhibition_id = ? AND artist_id = ? AND status = 'PENDING'",
@@ -211,6 +211,10 @@ public class ExhibitionService {
     public void decide(UUID exhibitionId, UUID submissionId, ExhibitionDecisionRequest request) {
         AuthenticatedUserSummary actor = users.requireCurrentUser();
         ExhibitionResponse exhibition = requireExhibitionManager(exhibitionId, actor);
+        if (!List.of("UNDER_REVIEW", "UPCOMING").contains(exhibition.status())) {
+            throw new DomainException(HttpStatus.CONFLICT, "EXHIBITION_NOT_REVIEWING_SUBMISSIONS",
+                    "Selection decisions can be recorded only while an exhibition is under review or upcoming.");
+        }
         String decision = normalize(request.decision());
         if (!"ACCEPTED".equals(decision) && !"REJECTED".equals(decision)) {
             throw bad("INVALID_SELECTION_DECISION", "Decision must be ACCEPTED or REJECTED.");

@@ -830,8 +830,9 @@ paths:
 
   /institutions/{institutionId}/representatives:
     post:
-      summary: Add or update an institutional representative permission (ART-69)
+      summary: Assign, update, or revoke an institutional representative permission (ART-69, ART-62)
       x-required-roles: [INSTITUTION_REP]
+      description: Requires an active MANAGER representative. Exhibition operations re-check current institution verification, active representative status, scope, and role on every request.
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -843,7 +844,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [userId, permissionScope]
+              required: [userId, permissionScope, status]
               properties:
                 userId:
                   type: string
@@ -851,6 +852,9 @@ paths:
                 permissionScope:
                   type: string
                   enum: [MANAGER, CURATOR_DELEGATE, VIEWER]
+                status:
+                  type: string
+                  enum: [ACTIVE, REVOKED]
       responses:
         "201":
           description: Representative assigned
