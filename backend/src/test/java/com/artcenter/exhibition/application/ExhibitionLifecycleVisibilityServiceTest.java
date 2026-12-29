@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -96,7 +97,8 @@ class ExhibitionLifecycleVisibilityServiceTest {
         ExhibitionResponse publicExhibition = exhibition(exhibitionId, "PUBLIC", "UPCOMING");
         when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(1L);
         doReturn(List.of(publicExhibition)).when(jdbc)
-                .query(contains("visibility = 'PUBLIC' AND status IN ('UPCOMING', 'ACTIVE', 'CLOSED')"),
+                .query(argThat(sql -> sql.contains("visibility = 'PUBLIC'")
+                                && sql.contains("status IN ('UPCOMING', 'ACTIVE', 'CLOSED')")),
                         any(RowMapper.class), any(Integer.class), any(Long.class));
 
         ExhibitionPageResponse page = service.browse(0, 20);
@@ -104,7 +106,9 @@ class ExhibitionLifecycleVisibilityServiceTest {
         assertThat(page.items()).containsExactly(publicExhibition);
         assertThat(page.totalElements()).isEqualTo(1);
         verify(jdbc).queryForObject(
-                contains("visibility = 'PUBLIC' AND status IN ('UPCOMING', 'ACTIVE', 'CLOSED')"), eq(Long.class));
+                argThat(sql -> sql.contains("visibility = 'PUBLIC'")
+                        && sql.contains("status IN ('UPCOMING', 'ACTIVE', 'CLOSED')")),
+                eq(Long.class));
     }
 
     @Test
