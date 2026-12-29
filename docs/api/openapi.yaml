@@ -2072,6 +2072,34 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /exhibitions/{exhibitionId}/invitations:
+    post:
+      summary: Invite an eligible artist to submit artwork (ART-59)
+      x-required-roles: [CURATOR, INSTITUTION_REP]
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [artistId]
+              properties:
+                artistId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Invitation recorded
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /exhibitions/{exhibitionId}/submissions/{submissionId}/decision:
     post:
       summary: Accept or reject an exhibition artwork submission (ART-59)
@@ -2101,6 +2129,9 @@ paths:
                 wallSlot:
                   type: integer
                   minimum: 1
+                note:
+                  type: string
+                  maxLength: 2000
       responses:
         "200":
           description: Selection decision recorded

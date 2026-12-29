@@ -6,6 +6,8 @@ import com.artcenter.exhibition.api.*;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 import com.artcenter.identity.application.InstitutionExhibitionAuthorization;
+import com.artcenter.identity.application.ActiveArtistPort;
+import com.artcenter.artwork.application.ExhibitionArtworkPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -24,14 +27,19 @@ public class ExhibitionService {
     private final CurrentUserPort users;
     private final InstitutionExhibitionAuthorization institutionAuthorization;
     private final AuditTrailPort audit;
+    private final ActiveArtistPort activeArtists;
+    private final ExhibitionArtworkPort eligibleArtwork;
 
     public ExhibitionService(JdbcTemplate jdbc, CurrentUserPort users,
                              InstitutionExhibitionAuthorization institutionAuthorization,
-                             AuditTrailPort audit) {
+                             AuditTrailPort audit, ActiveArtistPort activeArtists,
+                             ExhibitionArtworkPort eligibleArtwork) {
         this.jdbc = jdbc;
         this.users = users;
         this.institutionAuthorization = institutionAuthorization;
         this.audit = audit;
+        this.activeArtists = activeArtists;
+        this.eligibleArtwork = eligibleArtwork;
     }
 
     @Transactional
@@ -101,6 +109,94 @@ public class ExhibitionService {
                     || actor.id().equals(exhibition.assignedCuratorId())
                     || ("INSTITUTION".equals(exhibition.organizerType()) && actor.hasRole("INSTITUTION_REP")));
             if (!allowed) throw new DomainException(HttpStatus.NOT_FOUND, "EXHIBITION_NOT_FOUND", "Exhibition was not found.");
+        }
+        return exhibition;
+    }
+
+    @Transactional
+    public void invite(UUID exhibitionId, UUID artistId) {
+        AuthenticatedUserSummary actor = users.requireCurrentUser();
+        ExhibitionResponse exhibition = requireExhibitionManager(exhibitionId, actor);
+        if (!activeArtists.isActiveArtist(artistId)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "ARTIST_NOT_ELIGIBLE",
+                    "Invitations can be sent only to artists with an active artist authorization.");
+        }
+        if ("CANCELLED".equals(exhibition.status()) || "CLOSED".equals(exhibition.status())
+                || "ARCHIVED".equals(exhibition.status())) {
+            throw new DomainException(HttpStatus.CONFLICT, "EXHIBITION_NOT_ACCEPTING_SUBMISSIONS",
+                    "This exhibition is not accepting invitations.");
+        }
+        UUID invitationId = UUID.randomUUID();
+        try {
+            jdbc.update("INSERT INTO exhibition_invitations (id, exhibition_id, artist_id, invited_by_id) VALUES (?, ?, ?, ?)",
+                    invitationId, exhibitionId, artistId, actor.id());
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTIST_ALREADY_INVITED",
+                    "This artist has already been invited to the exhibition.");
+        }
+        history(exhibitionId, actor.id(), "ARTIST_INVITED", null, artistId.toString(), null);
+        audit.record(actor.id(), "EXHIBITION_ARTIST_INVITED", "exhibition", exhibitionId.toString(), null,
+                artistId.toString(), "Artist invited to submit artwork.");
+    }
+
+    @Transactional
+    public void submit(UUID exhibitionId, ExhibitionSubmissionRequest request) {
+        AuthenticatedUserSummary actor = users.requireCurrentUser();
+        if (!actor.hasRole("ARTIST")) throw forbidden("An active artist role is required to submit artwork.");
+        ExhibitionResponse exhibition = getById(exhibitionId);
+        boolean invited = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM exhibition_invitations WHERE exhibition_id = ? AND artist_id = ? AND status = 'PENDING')",
+                Boolean.class, exhibitionId, actor.id());
+        if (!exhibition.openCall() && !invited) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "EXHIBITION_SUBMISSION_NOT_ALLOWED",
+                    "This exhibition is not an open call and you do not have an active invitation.");
+        }
+        if (List.of("CLOSED", "ARCHIVED", "CANCELLED", "REJECTED").contains(exhibition.status())) {
+            throw new DomainException(HttpStatus.CONFLICT, "EXHIBITION_NOT_ACCEPTING_SUBMISSIONS",
+                    "This exhibition is not accepting submissions.");
+        }
+        eligibleArtwork.requireOwnedEligibleArtwork(request.artworkId(), actor.id());
+        UUID invitationId = invited ? jdbc.queryForObject("SELECT id FROM exhibition_invitations WHERE exhibition_id = ? AND artist_id = ? AND status = 'PENDING'",
+                UUID.class, exhibitionId, actor.id()) : null;
+        try {
+            jdbc.update("INSERT INTO exhibition_submissions (id, exhibition_id, artwork_id, artist_id, invitation_id, curator_note) VALUES (?, ?, ?, ?, ?, ?)",
+                    UUID.randomUUID(), exhibitionId, request.artworkId(), actor.id(), invitationId, request.curatorNote());
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw new DomainException(HttpStatus.CONFLICT, "ARTWORK_ALREADY_SUBMITTED",
+                    "This artwork has already been submitted to the exhibition.");
+        }
+        if (invitationId != null) jdbc.update("UPDATE exhibition_invitations SET status = 'SUBMITTED' WHERE id = ?", invitationId);
+        history(exhibitionId, actor.id(), "ARTWORK_SUBMITTED", null, request.artworkId().toString(), null);
+        audit.record(actor.id(), "EXHIBITION_ARTWORK_SUBMITTED", "exhibition", exhibitionId.toString(), null,
+                request.artworkId().toString(), "Artist submitted artwork for selection.");
+    }
+
+    @Transactional
+    public void decide(UUID exhibitionId, UUID submissionId, ExhibitionDecisionRequest request) {
+        AuthenticatedUserSummary actor = users.requireCurrentUser();
+        ExhibitionResponse exhibition = requireExhibitionManager(exhibitionId, actor);
+        String decision = normalize(request.decision());
+        if (!"ACCEPTED".equals(decision) && !"REJECTED".equals(decision)) {
+            throw bad("INVALID_SELECTION_DECISION", "Decision must be ACCEPTED or REJECTED.");
+        }
+        String current = jdbc.query("SELECT status FROM exhibition_submissions WHERE id = ? AND exhibition_id = ?",
+                rs -> rs.next() ? rs.getString(1) : null, submissionId, exhibitionId);
+        if (current == null) throw new DomainException(HttpStatus.NOT_FOUND, "SUBMISSION_NOT_FOUND", "Submission was not found.");
+        jdbc.update("UPDATE exhibition_submissions SET status = ?, wall_slot = ? WHERE id = ?",
+                decision, "ACCEPTED".equals(decision) ? request.wallSlot() : null, submissionId);
+        jdbc.update("INSERT INTO exhibition_selection_history (id, submission_id, actor_id, decision, note) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(), submissionId, actor.id(), decision, request.note());
+        history(exhibitionId, actor.id(), "SELECTION_DECIDED", current, decision,
+                request.note() == null ? "Curatorial selection decision recorded." : request.note());
+        audit.record(actor.id(), "EXHIBITION_SELECTION_" + decision, "exhibition_submission", submissionId.toString(),
+                current, decision, request.note());
+    }
+
+    private ExhibitionResponse requireExhibitionManager(UUID id, AuthenticatedUserSummary actor) {
+        ExhibitionResponse exhibition = getById(id);
+        if ("INSTITUTION".equals(exhibition.organizerType())) {
+            institutionAuthorization.requireCanOrganizeExhibition(exhibition.organizerId(), actor.id());
+        } else if (!actor.hasRole("CURATOR") || !actor.id().equals(exhibition.assignedCuratorId())) {
+            throw forbidden("Only the assigned active curator can manage this exhibition.");
         }
         return exhibition;
     }
