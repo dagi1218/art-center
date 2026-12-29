@@ -82,6 +82,10 @@ public class ExhibitionService {
                 throw forbidden("An active curator can create exhibitions only under their own organizer identity.");
             }
         } else {
+            if (request.organizerId() == null) {
+                throw bad("INSTITUTION_REQUIRED", "An institution ID is required for an institutional exhibition.");
+            }
+            organizerId = request.organizerId();
             institutionAuthorization.requireCanOrganizeExhibition(organizerId, actor.id());
         }
 
