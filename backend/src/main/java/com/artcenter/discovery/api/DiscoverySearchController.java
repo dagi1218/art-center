@@ -14,7 +14,7 @@ import java.math.BigDecimal;
 
 @RestController
 @RequestMapping("/api/v1/discovery/search")
-@Tag(name = "Discovery", description = "Public catalog, artist, and institution search")
+@Tag(name = "Discovery", description = "Public catalog, artist, institution, and exhibition search")
 public class DiscoverySearchController {
 
     private final DiscoverySearchService searchService;
@@ -24,7 +24,7 @@ public class DiscoverySearchController {
     }
 
     @GetMapping
-    @Operation(summary = "Search public artworks, artist profiles, and institutions")
+    @Operation(summary = "Search public artworks, artist profiles, institutions, and exhibitions")
     public DiscoverySearchPageResponse search(
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "type", defaultValue = "ALL") String type,
