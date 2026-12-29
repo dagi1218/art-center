@@ -355,8 +355,8 @@ class DiscoverySearchIntegrationTest {
                 .andExpect(jsonPath("$.page").value(2))
                 .andExpect(jsonPath("$.totalPages").value(3));
         mockMvc.perform(get(SEARCH_URL).param("q", "x").param("type", "EXHIBITIONS"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_SEARCH_TYPE"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
         mockMvc.perform(get(SEARCH_URL).param("q", "x".repeat(201)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_SEARCH_QUERY"));

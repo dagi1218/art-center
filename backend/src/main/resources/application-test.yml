@@ -4,6 +4,10 @@ spring:
     driver-class-name: org.h2.Driver
     username: sa
     password:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-test.sql
   flyway:
     enabled: false
   jpa:
@@ -11,6 +15,9 @@ spring:
       ddl-auto: create-drop
 
 artcenter:
+  auction:
+    scheduling:
+      enabled: false
   notifications:
     email:
       scheduler-enabled: false

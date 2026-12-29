@@ -31,7 +31,7 @@ public class ExhibitionDiscoveryService implements ExhibitionDiscoveryPort {
                 SELECT id, title, description, format, created_at, updated_at FROM exhibitions
                 WHERE visibility = 'PUBLIC' AND status IN ('UPCOMING', 'ACTIVE', 'CLOSED')
                   AND (LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(format) LIKE ?)
-                ORDER BY """ + order + ", id ASC LIMIT ? OFFSET ?", (rs, row) -> new ExhibitionSearchResult(
+                                ORDER BY """ + " " + order + ", id ASC LIMIT ? OFFSET ?", (rs, row) -> new ExhibitionSearchResult(
                         rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("description"),
                         rs.getString("format"), rs.getTimestamp("created_at").toInstant(),
                         rs.getTimestamp("updated_at").toInstant()),
