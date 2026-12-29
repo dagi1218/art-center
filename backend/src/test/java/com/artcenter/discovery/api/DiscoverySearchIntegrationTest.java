@@ -23,10 +23,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -40,11 +44,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@Testcontainers
+@SpringBootTest(properties = {
+        "spring.datasource.driver-class-name=org.postgresql.Driver",
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=none",
+        "spring.sql.init.mode=never",
+        "artcenter.storage.provider=local"
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
 class DiscoverySearchIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
     private static final String SEARCH_URL = "/api/v1/discovery/search";
 
@@ -727,6 +742,23 @@ class DiscoverySearchIntegrationTest {
         userRoleRepository.save(new UserRole(UUID.randomUUID(), artist.getId(), "ARTIST", state));
     }
 
+    private UUID createArtworkOwner() {
+        UUID id = UUID.randomUUID();
+        UserAccount owner = new UserAccount(
+                id,
+                "artwork-owner-" + id + "@example.com",
+                "+2519" + String.format("%08d", Math.floorMod(id.hashCode(), 100_000_000)),
+                "Search",
+                "Artist",
+                true,
+                true,
+                "ACTIVE"
+        );
+        owner.setPasswordHash("unused");
+        userAccountRepository.saveAndFlush(owner);
+        return id;
+    }
+
     private Artwork createArtwork(
             String title,
             String description,
@@ -760,7 +792,7 @@ class DiscoverySearchIntegrationTest {
     ) {
         Artwork artwork = artworkRepository.save(Artwork.createDraft(
                 UUID.randomUUID(),
-                UUID.randomUUID(),
+                createArtworkOwner(),
                 "Search Artist",
                 title,
                 medium,

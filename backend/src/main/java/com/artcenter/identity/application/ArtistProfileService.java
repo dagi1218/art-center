@@ -119,8 +119,8 @@ public class ArtistProfileService {
                         profile.getPrimaryMedium(),
                         profile.getBio(),
                         profile.getLocation(),
-                        profile.getCreatedAt().toInstant(),
-                        profile.getUpdatedAt().toInstant()
+                        profile.getCreatedAt(),
+                        profile.getUpdatedAt()
                 ));
     }
 
