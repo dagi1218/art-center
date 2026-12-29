@@ -13,6 +13,7 @@ public record ExhibitionRequest(
         @NotBlank @Size(max = 40) String format,
         @NotBlank String organizerType,
         UUID organizerId,
+        UUID assignedCuratorId,
         @NotBlank String visibility,
         Instant startsAt,
         Instant endsAt,

@@ -5571,6 +5571,10 @@ components:
         organizerId:
           type: string
           format: uuid
+        assignedCuratorId:
+          type: string
+          format: uuid
+          description: Required for institution-organized exhibitions and must identify an active curator.
         visibility:
           type: string
           enum: [PUBLIC, UNLISTED, PRIVATE]
