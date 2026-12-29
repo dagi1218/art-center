@@ -127,7 +127,8 @@ public class GlobalExceptionHandler {
                 "Unhandled request exception: correlationId={}, path={}, exceptionType={}",
                 correlationId(),
                 request.getRequestURI(),
-                ex.getClass().getSimpleName()
+                ex.getClass().getSimpleName(),
+                ex
         );
 
         return buildError(

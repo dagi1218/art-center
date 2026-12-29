@@ -67,4 +67,12 @@ public class InstitutionController {
     ) {
         return institutionService.updateInstitution(institutionId, request);
     }
+
+    @PostMapping("/{institutionId}/representatives")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Assign or change an institutional representative permission (ART-69, ART-62)")
+    public void setRepresentative(@PathVariable UUID institutionId,
+                                  @Valid @RequestBody InstitutionRepresentativeRequest request) {
+        institutionService.setRepresentative(institutionId, request);
+    }
 }

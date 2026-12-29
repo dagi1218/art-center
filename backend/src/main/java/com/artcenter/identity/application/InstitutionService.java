@@ -4,6 +4,7 @@ import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.api.InstitutionProfileResponse;
 import com.artcenter.identity.api.InstitutionRequest;
+import com.artcenter.identity.api.InstitutionRepresentativeRequest;
 import com.artcenter.identity.domain.Institution;
 import com.artcenter.identity.domain.InstitutionRepresentative;
 import com.artcenter.identity.domain.InstitutionType;
@@ -244,6 +245,43 @@ public class InstitutionService {
         );
 
         return InstitutionProfileResponse.from(saved, true);
+    }
+
+    public void setRepresentative(UUID institutionId, InstitutionRepresentativeRequest request) {
+        AuthenticatedUserSummary actor = currentUserPort.requireCurrentUser();
+        if (!actor.hasRole("INSTITUTION_REP")) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "INSTITUTION_FORBIDDEN",
+                    "An active institution representative role is required.");
+        }
+        Institution institution = institutionRepository.findById(institutionId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "INSTITUTION_NOT_FOUND", "Institutional profile was not found."));
+        InstitutionRepresentative manager = representativeRepository
+                .findByInstitutionIdAndUserIdAndStatus(institutionId, actor.id(), "ACTIVE")
+                .filter(rep -> rep.getPermissionScope() == RepresentativeScope.MANAGER)
+                .orElseThrow(() -> new DomainException(HttpStatus.FORBIDDEN, "INSTITUTION_FORBIDDEN",
+                        "Only an active institution manager can change representative permissions."));
+        RepresentativeScope scope;
+        try {
+            scope = RepresentativeScope.valueOf(request.permissionScope().trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "INVALID_REPRESENTATIVE_SCOPE",
+                    "Permission scope must be MANAGER, CURATOR_DELEGATE, or VIEWER.");
+        }
+        String status = request.status().trim().toUpperCase(Locale.ROOT);
+        if (!"ACTIVE".equals(status) && !"REVOKED".equals(status)) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "INVALID_REPRESENTATIVE_STATUS",
+                    "Representative status must be ACTIVE or REVOKED.");
+        }
+        InstitutionRepresentative representative = representativeRepository
+                .findByInstitutionIdAndUserId(institutionId, request.userId())
+                .orElseGet(() -> new InstitutionRepresentative(UUID.randomUUID(), institutionId,
+                        request.userId(), scope, actor.id()));
+        String previous = representative.getPermissionScope() + "/" + representative.getStatus();
+        representative.changePermission(scope, status);
+        representativeRepository.save(representative);
+        auditTrailPort.record(actor.id(), "INSTITUTION_REPRESENTATIVE_PERMISSION_CHANGED", "institution",
+                institutionId.toString(), previous, scope + "/" + status,
+                "Representative permissions updated by an active institution manager.");
     }
 
     /**

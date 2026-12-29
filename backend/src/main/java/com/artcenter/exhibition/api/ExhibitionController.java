@@ -28,4 +28,40 @@ public class ExhibitionController {
 
     @GetMapping("/{exhibitionId}")
     public ExhibitionResponse get(@PathVariable UUID exhibitionId) { return service.get(exhibitionId); }
+
+    @GetMapping
+    public ExhibitionPageResponse browse(@RequestParam(defaultValue = "0") int page,
+                                         @RequestParam(defaultValue = "20") int size) {
+        return service.browse(page, size);
+    }
+
+    @PostMapping("/{exhibitionId}/lifecycle")
+    public ExhibitionResponse transition(@PathVariable UUID exhibitionId,
+                                         @Valid @RequestBody ExhibitionLifecycleRequest request) {
+        return service.transition(exhibitionId, request);
+    }
+
+    @PatchMapping("/{exhibitionId}/visibility")
+    public ExhibitionResponse setVisibility(@PathVariable UUID exhibitionId,
+                                            @Valid @RequestBody ExhibitionVisibilityRequest request) {
+        return service.setVisibility(exhibitionId, request.visibility());
+    }
+
+    @PostMapping("/{exhibitionId}/invitations")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void invite(@PathVariable UUID exhibitionId, @Valid @RequestBody ExhibitionInvitationRequest request) {
+        service.invite(exhibitionId, request.artistId());
+    }
+
+    @PostMapping("/{exhibitionId}/submissions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void submit(@PathVariable UUID exhibitionId, @Valid @RequestBody ExhibitionSubmissionRequest request) {
+        service.submit(exhibitionId, request);
+    }
+
+    @PostMapping("/{exhibitionId}/submissions/{submissionId}/decision")
+    public void decide(@PathVariable UUID exhibitionId, @PathVariable UUID submissionId,
+                       @Valid @RequestBody ExhibitionDecisionRequest request) {
+        service.decide(exhibitionId, submissionId, request);
+    }
 }

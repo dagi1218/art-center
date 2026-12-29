@@ -407,7 +407,7 @@ export interface ResetPasswordRequest {
   newPassword: string;
 }
 
-export type DiscoverySearchContentType = "ARTWORK" | "ARTIST" | "INSTITUTION";
+export type DiscoverySearchContentType = "ARTWORK" | "ARTIST" | "INSTITUTION" | "EXHIBITION";
 
 export type DiscoverySearchSort =
   | "RELEVANCE"

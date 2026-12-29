@@ -1,6 +1,8 @@
 package com.artcenter.discovery.application;
 
 import com.artcenter.artwork.application.ArtworkService;
+import com.artcenter.exhibition.application.ExhibitionActivityPort;
+import com.artcenter.exhibition.application.ExhibitionActivity;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.discovery.domain.FollowingRelationship;
 import com.artcenter.discovery.infrastructure.FollowingRelationshipRepository;
@@ -14,6 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.IntFunction;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,17 +33,20 @@ public class FollowingService {
     private final FollowingRelationshipRepository followingRepository;
     private final ProfessionalAccountLookupPort professionalAccountLookup;
     private final ArtworkService artworkService;
+    private final ExhibitionActivityPort exhibitionActivityPort;
 
     public FollowingService(
             CurrentUserPort currentUserPort,
             FollowingRelationshipRepository followingRepository,
             ProfessionalAccountLookupPort professionalAccountLookup,
-            ArtworkService artworkService
+            ArtworkService artworkService,
+            ExhibitionActivityPort exhibitionActivityPort
     ) {
         this.currentUserPort = currentUserPort;
         this.followingRepository = followingRepository;
         this.professionalAccountLookup = professionalAccountLookup;
         this.artworkService = artworkService;
+        this.exhibitionActivityPort = exhibitionActivityPort;
     }
 
     @Transactional
@@ -100,8 +109,16 @@ public class FollowingService {
         Set<UUID> eligibleArtistIds = professionalAccountLookup.findPublicAccountIds(
                 ProfessionalAccountType.ARTIST, followedArtistIds
         );
-        return ActivityFeedPageResponse.from(artworkService
-                .findPublicActivityByArtistIds(eligibleArtistIds, PageRequest.of(page, size))
+        Set<UUID> followedCuratorIds = followingRepository
+                .findAllByFollowerIdAndAccountType(followerId, ProfessionalAccountType.CURATOR.name())
+                .stream().map(FollowingRelationship::getAccountId).collect(Collectors.toSet());
+        Set<UUID> followedInstitutionIds = followingRepository
+                .findAllByFollowerIdAndAccountType(followerId, ProfessionalAccountType.INSTITUTION.name())
+                .stream().map(FollowingRelationship::getAccountId).collect(Collectors.toSet());
+
+        var pageable = PageRequest.of(0, size);
+        FeedCursor artworks = new FeedCursor(index -> artworkService
+                .findPublicActivityByArtistIds(eligibleArtistIds, PageRequest.of(index, size))
                 .map(artwork -> new ActivityFeedItem(
                         "ARTWORK_PUBLISHED",
                         "ARTIST",
@@ -113,6 +130,67 @@ public class FollowingService {
                         artwork.imageUrl(),
                         artwork.occurredAt()
                 )));
+        FeedCursor exhibitions = new FeedCursor(index -> exhibitionActivityPort
+                .findPublicActivity(followedCuratorIds, followedInstitutionIds, PageRequest.of(index, size))
+                .map(this::toFeedItem));
+
+        long total = artworks.totalElements + exhibitions.totalElements;
+        long start = (long) page * size;
+        long end = start + size;
+        long position = 0;
+        List<ActivityFeedItem> items = new ArrayList<>(size);
+        while (position < end && (artworks.hasNext() || exhibitions.hasNext())) {
+            FeedCursor selected;
+            if (!artworks.hasNext()) selected = exhibitions;
+            else if (!exhibitions.hasNext()) selected = artworks;
+            else selected = compareActivity(artworks.current(), exhibitions.current()) <= 0 ? artworks : exhibitions;
+            if (position >= start) items.add(selected.current());
+            position++;
+            selected.advance();
+        }
+        int totalPages = (int) ((total + size - 1) / size);
+        return new ActivityFeedPageResponse(items, page, size, total, totalPages);
+    }
+
+    private ActivityFeedItem toFeedItem(ExhibitionActivity activity) {
+        return new ActivityFeedItem(activity.activityType(), activity.organizerType(), activity.organizerId(),
+                activity.organizerType().equals("CURATOR") ? "Curator" : "Institution", "EXHIBITION",
+                activity.exhibitionId(), activity.title(), null, activity.occurredAt());
+    }
+
+    private int compareActivity(ActivityFeedItem left, ActivityFeedItem right) {
+        int byTime = right.occurredAt().compareTo(left.occurredAt());
+        return byTime != 0 ? byTime : left.targetId().compareTo(right.targetId());
+    }
+
+    private class FeedCursor {
+        private final IntFunction<org.springframework.data.domain.Page<ActivityFeedItem>> fetcher;
+        private org.springframework.data.domain.Page<ActivityFeedItem> currentPage;
+        private int pageIndex;
+        private int itemIndex;
+        private final long totalElements;
+
+        private FeedCursor(IntFunction<org.springframework.data.domain.Page<ActivityFeedItem>> fetcher) {
+            this.fetcher = fetcher;
+            this.currentPage = fetcher.apply(0);
+            this.totalElements = currentPage.getTotalElements();
+        }
+
+        private boolean hasNext() {
+            return currentPage != null && itemIndex < currentPage.getContent().size();
+        }
+
+        private ActivityFeedItem current() { return currentPage.getContent().get(itemIndex); }
+
+        private void advance() {
+            itemIndex++;
+            if (itemIndex >= currentPage.getContent().size()
+                    && (long) (pageIndex + 1) * currentPage.getSize() < totalElements) {
+                pageIndex++;
+                currentPage = fetcher.apply(pageIndex);
+                itemIndex = 0;
+            }
+        }
     }
 
     private ProfessionalAccountType parseAccountType(String rawAccountType) {

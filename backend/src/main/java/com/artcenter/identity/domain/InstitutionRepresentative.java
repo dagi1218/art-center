@@ -64,6 +64,11 @@ public class InstitutionRepresentative {
                 || permissionScope == RepresentativeScope.CURATOR_DELEGATE);
     }
 
+    public void changePermission(RepresentativeScope scope, String newStatus) {
+        this.permissionScope = scope;
+        this.status = newStatus;
+    }
+
     @PrePersist
     void onCreate() {
         this.assignedAt = Instant.now();

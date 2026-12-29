@@ -2,9 +2,12 @@ package com.artcenter.exhibition.application;
 
 import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.artwork.application.ExhibitionArtworkPort;
 import com.artcenter.exhibition.api.ExhibitionProposalRequest;
 import com.artcenter.exhibition.api.ExhibitionRequest;
 import com.artcenter.exhibition.api.ExhibitionResponse;
+import com.artcenter.identity.application.ActiveArtistPort;
+import com.artcenter.identity.application.ActiveCuratorPort;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 import com.artcenter.identity.application.InstitutionExhibitionAuthorization;
@@ -47,11 +50,21 @@ class ExhibitionProposalServiceTest {
     @Mock
     private AuditTrailPort audit;
 
+    @Mock
+    private ActiveArtistPort activeArtists;
+
+    @Mock
+    private ActiveCuratorPort activeCurators;
+
+    @Mock
+    private ExhibitionArtworkPort eligibleArtwork;
+
     private ExhibitionService service;
 
     @BeforeEach
     void setUp() {
-        service = new ExhibitionService(jdbc, users, institutionAuthorization, audit);
+        service = new ExhibitionService(
+                jdbc, users, institutionAuthorization, audit, activeArtists, activeCurators, eligibleArtwork);
     }
 
     @Test
@@ -90,7 +103,7 @@ class ExhibitionProposalServiceTest {
         when(users.requireCurrentUser()).thenReturn(artist);
 
         assertThatThrownBy(() -> service.create(new ExhibitionRequest(
-                "New Voices", "A group show.", "PHYSICAL", "CURATOR", artist.id(),
+                "New Voices", "A group show.", "PHYSICAL", "CURATOR", artist.id(), null,
                 "PRIVATE", null, null, false)))
                 .isInstanceOf(DomainException.class)
                 .hasMessageContaining("active curator");
@@ -110,7 +123,7 @@ class ExhibitionProposalServiceTest {
                 .query(any(String.class), any(RowMapper.class), any(UUID.class));
 
         ExhibitionResponse response = service.create(new ExhibitionRequest(
-                "New Voices", "A group show.", "PHYSICAL", "CURATOR", curator.id(),
+                "New Voices", "A group show.", "PHYSICAL", "CURATOR", curator.id(), curator.id(),
                 "PUBLIC", null, null, false));
 
         assertThat(response.status()).isEqualTo("DRAFT");

@@ -23,6 +23,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -35,11 +39,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@Testcontainers
+@SpringBootTest(properties = {
+        "spring.datasource.driver-class-name=org.postgresql.Driver",
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=none",
+        "spring.sql.init.mode=never",
+        "artcenter.storage.provider=local"
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
 class ContentVisibilityIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired private MockMvc mockMvc;
     @Autowired private UserAccountRepository userAccountRepository;
@@ -114,6 +129,11 @@ class ContentVisibilityIntegrationTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/discovery/search").param("q", "Visibility Work"))
+                .andDo(result -> {
+                         if (result.getResolvedException() != null) {
+                                result.getResolvedException().printStackTrace();
+                        }
+                })
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[?(@.title=='Public Visibility Work')]").exists())
                 .andExpect(jsonPath("$.items[?(@.title=='Unlisted Visibility Work')]").doesNotExist())
