@@ -89,6 +89,47 @@ public class ArtworkStatusService {
         transitionAuctionParticipation(artwork, next, auctionArtistId, reason);
     }
 
+    @Transactional
+    public AuctionParticipationStatus cancelAuctionForModeration(UUID artworkId, UUID auctionArtistId, String reason) {
+        Artwork artwork = artworks.findByIdForUpdate(artworkId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
+        if (!artwork.getArtistId().equals(auctionArtistId)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "ARTWORK_FORBIDDEN",
+                    "The auction artist does not own this artwork.");
+        }
+        AuctionParticipationStatus previous = artwork.getAuctionParticipationStatus();
+        transitionAuctionParticipation(artwork, AuctionParticipationStatus.CANCELLED, auctionArtistId, reason);
+        return previous;
+    }
+
+    @Transactional
+    public void restoreAuctionAfterModerationAppeal(
+            UUID artworkId, AuctionParticipationStatus previous, UUID auctionArtistId, String reason
+    ) {
+        Artwork artwork = artworks.findByIdForUpdate(artworkId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
+        if (!artwork.getArtistId().equals(auctionArtistId)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "ARTWORK_FORBIDDEN",
+                    "The auction artist does not own this artwork.");
+        }
+        AuctionParticipationStatus old = artwork.getAuctionParticipationStatus();
+        artwork.restoreAuctionParticipationAfterModerationAppeal(previous);
+        artworks.save(artwork);
+        record(artwork, "AUCTION_PARTICIPATION", old.name(), previous.name(), auctionArtistId, reason);
+    }
+
+    /** Admin-only lifecycle hook for outage pause/recovery transitions. */
+    public void transitionAuctionForAdmin(UUID artworkId, AuctionParticipationStatus next, String reason) {
+        AuthenticatedUserSummary actor = currentUser.requireCurrentUser();
+        if (!actor.hasRole("ADMIN")) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "AUCTION_ADMIN_REQUIRED",
+                    "Only administrators can change auction participation during an intervention.");
+        }
+        Artwork artwork = artworks.findByIdForUpdate(artworkId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "ARTWORK_NOT_FOUND", "Artwork not found."));
+        transitionAuctionParticipation(artwork, next, actor.id(), reason);
+    }
+
     private void transitionAuctionParticipation(Artwork artwork, AuctionParticipationStatus next, UUID actorId, String reason) {
         AuctionParticipationStatus previous = artwork.getAuctionParticipationStatus();
         artwork.transitionAuctionParticipation(next);

@@ -3,7 +3,9 @@ package com.artcenter.auction.application;
 
 import com.artcenter.auction.api.AuctionResponse;
 import com.artcenter.auction.api.CreateAuctionRequest;
+import com.artcenter.auction.api.ExtendAuctionRequest;
 import com.artcenter.auction.api.UpdateAuctionPricingRequest;
+import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.auction.domain.Auction;
 import com.artcenter.auction.domain.AuctionStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
@@ -27,6 +29,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -64,6 +67,12 @@ class AuctionServiceTest {
 
         @Mock
         private SalesCommitmentPort salesCommitmentPort;
+
+        @Mock
+        private AuditTrailPort auditTrail;
+
+        @Mock
+        private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private AuctionService auctionService;
@@ -398,6 +407,7 @@ class AuctionServiceTest {
                 when(currentUserPort.requireCurrentUser()).thenReturn(admin);
                 when(admin.id()).thenReturn(UUID.randomUUID());
                 when(admin.hasRole("ADMIN")).thenReturn(true);
+                when(admin.hasRole("ARTIST")).thenReturn(false);
                 when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
                 when(bidRepository.existsByAuctionIdAndStatus(auctionId, com.artcenter.auction.domain.BidStatus.ACTIVE))
                                 .thenReturn(true);
@@ -407,6 +417,93 @@ class AuctionServiceTest {
                 assertThat(response.status()).isEqualTo(AuctionStatus.CANCELLED);
                 assertThat(auction.getCancelledBy()).isEqualTo(admin.id());
         }
+
+    @Test
+    void adminCanPauseAndRecoverAuctionWithoutLosingAcceptedBidState() {
+        UUID auctionId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        AuthenticatedUserSummary admin = mock(AuthenticatedUserSummary.class);
+        Auction auction = createPendingAuction();
+        auction.approve();
+        auction.schedule();
+        auction.activate();
+        Instant originalStart = auction.getStartsAt();
+        Instant originalEnd = auction.getEndsAt();
+        when(currentUserPort.requireCurrentUser()).thenReturn(admin);
+        when(admin.id()).thenReturn(adminId);
+        when(admin.hasRole("ADMIN")).thenReturn(true);
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
+
+        AuctionResponse paused = auctionService.pauseAuction(auctionId, "Connectivity instability");
+
+        assertThat(paused.status()).isEqualTo(AuctionStatus.PAUSED);
+        assertThat(auction.getPausedFromStatus()).isEqualTo(AuctionStatus.ACTIVE);
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
+
+        AuctionResponse recovered = auctionService.recoverAuction(auctionId, "Connectivity restored");
+
+        assertThat(recovered.status()).isEqualTo(AuctionStatus.ACTIVE);
+        assertThat(auction.getStartsAt()).isAfter(originalStart);
+        assertThat(auction.getEndsAt()).isAfter(originalEnd);
+        assertThat(auction.getPausedAt()).isNull();
+        verify(auditTrail).record(adminId, "AUCTION_PAUSED", "AUCTION", auctionId.toString(),
+                "ACTIVE", "PAUSED", "Connectivity instability");
+        verify(auditTrail).record(eq(adminId), eq("AUCTION_RECOVERED"), eq("AUCTION"), eq(auctionId.toString()),
+                eq("PAUSED"), eq("ACTIVE"), contains("Connectivity restored"));
+        verify(eventPublisher, atLeast(2)).publishEvent(any(com.artcenter.communication.application.PlatformNotificationEvent.class));
+    }
+
+    @Test
+    void pauseAuctionRequiresAdministrator() {
+        UUID auctionId = UUID.randomUUID();
+        when(currentUserPort.requireCurrentUser()).thenReturn(artist);
+        when(artist.hasRole("ADMIN")).thenReturn(false);
+
+        assertThatThrownBy(() -> auctionService.pauseAuction(auctionId, "Outage"))
+                .isInstanceOf(DomainException.class).hasMessageContaining("administrators");
+        verify(auctionRepository, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    void adminCanExtendScheduledAuctionAndRecordsReason() {
+        UUID auctionId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        AuthenticatedUserSummary admin = mock(AuthenticatedUserSummary.class);
+        Auction auction = createPendingAuction();
+        auction.approve();
+        auction.schedule();
+        Instant requestedEnd = auction.getEndsAt().plusSeconds(3600);
+        when(currentUserPort.requireCurrentUser()).thenReturn(admin);
+        when(admin.id()).thenReturn(adminId);
+        when(admin.hasRole("ADMIN")).thenReturn(true);
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
+
+        AuctionResponse response = auctionService.extendAuction(auctionId,
+                new ExtendAuctionRequest(requestedEnd, "Late outage reports"));
+
+        assertThat(response.endsAt()).isEqualTo(requestedEnd);
+        verify(auditTrail).record(adminId, "AUCTION_EXTENDED", "AUCTION", auctionId.toString(),
+                requestedEnd.minusSeconds(3600).toString(), requestedEnd.toString(), "Late outage reports");
+    }
+
+    @Test
+    void activeAuctionRecoveryRequiresExtensionIfItsAdjustedEndHasElapsed() {
+        UUID auctionId = UUID.randomUUID();
+        AuthenticatedUserSummary admin = mock(AuthenticatedUserSummary.class);
+        Auction auction = Auction.create(UUID.randomUUID(), artworkId, artistId,
+                new BigDecimal("100"), new BigDecimal("150"), null, new BigDecimal("5"),
+                Instant.now().minusSeconds(7200), Instant.now().minusSeconds(3600));
+        auction.approve();
+        auction.activate();
+        auction.pause(Instant.now().minusSeconds(1800));
+        when(currentUserPort.requireCurrentUser()).thenReturn(admin);
+        when(admin.hasRole("ADMIN")).thenReturn(true);
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(auction));
+
+        assertThatThrownBy(() -> auctionService.recoverAuction(auctionId, "Network recovered"))
+                .isInstanceOf(DomainException.class).hasMessageContaining("Extend it before recovery");
+        assertThat(auction.getStatus()).isEqualTo(AuctionStatus.PAUSED);
+    }
 
         @Test
         void createAuctionRejectsActiveReservationRecordEvenIfArtworkStatusIsStale() {
@@ -623,7 +720,7 @@ class AuctionServiceTest {
         active.activate();
         when(currentUserPort.findCurrentUser()).thenReturn(Optional.empty());
         when(auctionRepository.findByStatusInOrderByStartsAtAsc(
-                List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE, AuctionStatus.CLOSED)
+                List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE, AuctionStatus.PAUSED, AuctionStatus.CLOSED)
         )).thenReturn(List.of(active));
         when(auctionRepository.findById(active.getId())).thenReturn(Optional.of(active));
         when(artworkRepository.findById(artworkId)).thenReturn(Optional.of(artwork));
@@ -646,7 +743,7 @@ class AuctionServiceTest {
         active.activate();
         when(currentUserPort.findCurrentUser()).thenReturn(Optional.empty());
         when(auctionRepository.findByStatusInOrderByStartsAtAsc(
-                List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE, AuctionStatus.CLOSED)
+                List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE, AuctionStatus.PAUSED, AuctionStatus.CLOSED)
         )).thenReturn(List.of(active));
         when(auctionRepository.findById(active.getId())).thenReturn(Optional.of(active));
         when(artworkRepository.findById(artworkId)).thenReturn(Optional.of(artwork));

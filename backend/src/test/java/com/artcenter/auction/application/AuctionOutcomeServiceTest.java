@@ -174,6 +174,19 @@ class AuctionOutcomeServiceTest {
         assertThat(futureAuction.getStatus()).isEqualTo(AuctionStatus.ACTIVE);
     }
 
+        @Test
+        void doesNotSelectWinnerForExpiredPausedAuction() {
+                auction.pause(now);
+
+                boolean finalized = service.finalizeExpiredAuction(auctionId, now);
+
+                assertThat(finalized).isFalse();
+                assertThat(auction.getStatus()).isEqualTo(AuctionStatus.PAUSED);
+                verify(bidRepository, never()).findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
+                                auctionId, BidStatus.ACTIVE);
+                verify(artworkRepository, never()).findByIdForUpdate(auction.getArtworkId());
+        }
+
     private Auction activeAuction(BigDecimal reserve) {
         Auction result = Auction.create(
                 auctionId, UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("100.00"),

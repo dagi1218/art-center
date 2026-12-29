@@ -1784,7 +1784,7 @@ paths:
   # ---------------------------------------------------------------------------
   /auctions:
     get:
-      summary: List scheduled, live, and concluded auctions (ART-49)
+      summary: List scheduled, active, paused, and concluded auctions (ART-49, ART-56)
       description: >
         Public auction listings omit auctions whose artwork is draft, private,
         archived, or restricted. Unlisted published artworks remain reachable
@@ -1797,7 +1797,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [SCHEDULED, LIVE, CLOSED, CANCELLED]
+            enum: [SCHEDULED, ACTIVE, PAUSED, CLOSED]
       responses:
         "200":
           description: Paginated auctions
@@ -3555,10 +3555,12 @@ paths:
 
   /admin/auctions/{auctionId}/intervene:
     post:
-      summary: Administrative auction outage extension or cancellation intervention (ART-56, ART-100)
+      summary: Pause, extend, cancel, or recover an auction during an outage (ART-56)
       description: >
-        Requires `ADMIN` role and `reason`. Appends immutable record to `audit_logs`.
-        [ART-118 Open Policy Flag]: Confirm exact automatic extension window rules after outage.
+        Requires `ADMIN` role and a reason. Every intervention is recorded in the immutable audit log
+        and affected participants are notified. Pausing blocks bidding, buy-now, scheduling close, and
+        winner selection without changing accepted bid history. Recovery restores the previous lifecycle
+        state and shifts the auction schedule by the paused duration. EXTEND requires a later `endsAt`.
       x-required-roles: [ADMIN]
       tags: [Admin]
       security:
@@ -3575,15 +3577,15 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [EXTEND, CANCEL_FOR_OUTAGE]
-                extendMinutes:
-                  type: integer
-                  minimum: 5
-                  maximum: 1440
-                  example: 60
+                  enum: [PAUSE, EXTEND, CANCEL, RECOVER]
+                endsAt:
+                  type: string
+                  format: date-time
+                  description: Required when action is EXTEND; must be later than the current end time.
                 reason:
                   type: string
                   minLength: 10
+                  maxLength: 500
       responses:
         "200":
           description: Intervention recorded
@@ -3591,6 +3593,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /admin/audit-logs:
     get:
@@ -4883,7 +4887,7 @@ components:
               description: Commercial availability; independent from portfolio and auction states.
             auctionParticipationStatus:
               type: string
-              enum: [NOT_SUBMITTED, PENDING_REVIEW, APPROVED, REJECTED, SCHEDULED, ACTIVE, CLOSED, CANCELLED]
+              enum: [NOT_SUBMITTED, PENDING_REVIEW, APPROVED, REJECTED, SCHEDULED, ACTIVE, PAUSED, CLOSED, CANCELLED]
             createdAt:
               type: string
               format: date-time
@@ -5609,7 +5613,7 @@ components:
           type: string
         status:
           type: string
-          enum: [SCHEDULED, LIVE, CLOSED, CANCELLED]
+          enum: [PENDING_REVIEW, APPROVED, REJECTED, SCHEDULED, ACTIVE, PAUSED, CLOSED, CANCELLED]
         startingPriceEtb:
           type: number
         currentHighBidEtb:

@@ -43,13 +43,13 @@ public class AuctionModerationService implements AuctionModerationPort {
                         "The reported auction could not be found."
                 ));
 
-        auction.cancel("Cancelled following moderation review. Report " + reportId + ".", null, Instant.now());
-        artworkStatusService.transitionAuctionFromSchedule(
+        var artworkStatus = artworkStatusService.cancelAuctionForModeration(
                 auction.getArtworkId(),
-                AuctionParticipationStatus.CANCELLED,
                 auction.getArtistId(),
-                auction.getCancellationReason()
+                "Auction cancelled following moderation review. Report " + reportId + "."
         );
+        auction.cancelForModeration("Cancelled following moderation review. Report " + reportId + ".",
+                Instant.now(), artworkStatus);
         auctionRepository.save(auction);
 
         eventPublisher.publishEvent(new PlatformNotificationEvent(
@@ -62,4 +62,27 @@ public class AuctionModerationService implements AuctionModerationPort {
                 Instant.now()
         ));
     }
+
+        @Override
+        @Transactional
+        public void restoreAuctionAfterAppeal(UUID auctionId, UUID enforcementId, UUID reviewerId) {
+                Auction auction = auctionRepository.findByIdForUpdate(auctionId)
+                                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "AUCTION_NOT_FOUND",
+                                                "The appealed auction could not be found."));
+                AuctionParticipationStatus previousArtworkStatus = auction.getModerationArtworkStatusBeforeCancellation();
+                auction.restoreAfterModerationAppeal();
+                artworkStatusService.restoreAuctionAfterModerationAppeal(
+                                auction.getArtworkId(), previousArtworkStatus, auction.getArtistId(),
+                                "Auction cancellation overturned by appeal " + enforcementId + " by reviewer " + reviewerId + ".");
+                auctionRepository.save(auction);
+                eventPublisher.publishEvent(new PlatformNotificationEvent(
+                                NotificationCategory.MODERATION,
+                                auction.getArtistId(),
+                                "Auction cancellation overturned",
+                                "An appeal was approved and your auction has been restored to its prior status.",
+                                "MODERATION_APPEAL_OVERTURNED",
+                                enforcementId.toString(),
+                                Instant.now()
+                ));
+        }
 }

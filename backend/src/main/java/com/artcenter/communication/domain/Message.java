@@ -78,6 +78,13 @@ public class Message {
         this.moderationHidden = true;
     }
 
+    public void restoreAfterModerationAppeal() {
+        if (!moderationHidden) {
+            throw new IllegalStateException("Message is not hidden by moderation.");
+        }
+        moderationHidden = false;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

@@ -69,6 +69,30 @@ public class AuctionController {
         return ResponseEntity.ok(auctionService.cancelAuction(auctionId, request.reason()));
     }
 
+    @PostMapping("/{auctionId}/pause")
+    public ResponseEntity<AuctionResponse> pauseAuction(
+            @PathVariable UUID auctionId,
+            @Valid @RequestBody AuctionInterventionRequest request
+    ) {
+        return ResponseEntity.ok(auctionService.pauseAuction(auctionId, request.reason()));
+    }
+
+    @PostMapping("/{auctionId}/extend")
+    public ResponseEntity<AuctionResponse> extendAuction(
+            @PathVariable UUID auctionId,
+            @Valid @RequestBody ExtendAuctionRequest request
+    ) {
+        return ResponseEntity.ok(auctionService.extendAuction(auctionId, request));
+    }
+
+    @PostMapping("/{auctionId}/recover")
+    public ResponseEntity<AuctionResponse> recoverAuction(
+            @PathVariable UUID auctionId,
+            @Valid @RequestBody AuctionInterventionRequest request
+    ) {
+        return ResponseEntity.ok(auctionService.recoverAuction(auctionId, request.reason()));
+    }
+
     @PutMapping("/{auctionId}/pricing")
     public ResponseEntity<AuctionResponse> updateAuctionPricing(
             @PathVariable UUID auctionId,

@@ -52,16 +52,24 @@ public class JwtCookieAuthenticationFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
         Authentication current = SecurityContextHolder.getContext().getAuthentication();
         if (current == null || current instanceof AnonymousAuthenticationToken || !current.isAuthenticated()) {
-            readAccessCookie(request).ifPresent(this::authenticate);
+                String path = request.getRequestURI();
+                boolean appealEndpoint = path.equals("/api/moderation/appeals")
+                    || path.startsWith("/api/moderation/appeals/")
+                    || path.equals("/api/v1/moderation/appeals")
+                    || path.startsWith("/api/v1/moderation/appeals/");
+            readAccessCookie(request).ifPresent(token -> authenticate(token, appealEndpoint));
         }
         filterChain.doFilter(request, response);
     }
 
-    private void authenticate(String token) {
+    private void authenticate(String token, boolean appealEndpoint) {
         try {
             JwtTokenService.AuthenticatedJwt jwt = jwtTokenService.parseAccessToken(token);
             UserAccount user = userAccountRepository.findById(jwt.userId()).orElse(null);
-            if (user == null || !"ACTIVE".equals(user.getAccountStatus())
+            boolean active = user != null && "ACTIVE".equals(user.getAccountStatus());
+            boolean suspendedForAppeal = appealEndpoint && user != null
+                    && user.isModerationSuspended();
+            if (user == null || (!active && !suspendedForAppeal)
                     || !user.isEmailVerified() || !user.isPhoneVerified()) {
                 return;
             }

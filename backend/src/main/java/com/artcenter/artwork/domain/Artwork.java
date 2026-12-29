@@ -83,6 +83,10 @@ public class Artwork {
     private boolean moderationRestricted = false;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_visibility_before_restriction", length = 32)
+    private Visibility moderationVisibilityBeforeRestriction;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "visibility_before_archive", length = 32)
     private Visibility visibilityBeforeArchive;
 
@@ -451,9 +455,14 @@ public class Artwork {
                     case REJECTED -> next == AuctionParticipationStatus.PENDING_REVIEW
                         || next == AuctionParticipationStatus.CANCELLED;
             case PENDING_REVIEW -> next == AuctionParticipationStatus.APPROVED || next == AuctionParticipationStatus.REJECTED || next == AuctionParticipationStatus.CANCELLED;
-            case APPROVED -> next == AuctionParticipationStatus.SCHEDULED || next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
-            case SCHEDULED -> next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
-            case ACTIVE -> next == AuctionParticipationStatus.CLOSED || next == AuctionParticipationStatus.CANCELLED;
+                case APPROVED -> next == AuctionParticipationStatus.SCHEDULED || next == AuctionParticipationStatus.ACTIVE
+                    || next == AuctionParticipationStatus.PAUSED || next == AuctionParticipationStatus.CANCELLED;
+                case SCHEDULED -> next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.PAUSED
+                    || next == AuctionParticipationStatus.CANCELLED;
+                case ACTIVE -> next == AuctionParticipationStatus.PAUSED || next == AuctionParticipationStatus.CLOSED
+                    || next == AuctionParticipationStatus.CANCELLED;
+                case PAUSED -> next == AuctionParticipationStatus.APPROVED || next == AuctionParticipationStatus.SCHEDULED
+                    || next == AuctionParticipationStatus.ACTIVE || next == AuctionParticipationStatus.CANCELLED;
             case CLOSED -> false;
         };
         if (!valid) {
@@ -461,6 +470,16 @@ public class Artwork {
                     "The requested auction participation status transition is not allowed.");
         }
         auctionParticipationStatus = next;
+    }
+
+    public void restoreAuctionParticipationAfterModerationAppeal(AuctionParticipationStatus previous) {
+        if (auctionParticipationStatus != AuctionParticipationStatus.CANCELLED || previous == null
+                || previous == AuctionParticipationStatus.CANCELLED
+                || previous == AuctionParticipationStatus.CLOSED) {
+            throw new DomainException(HttpStatus.CONFLICT, "AUCTION_APPEAL_RESTORE_CONFLICT",
+                    "The artwork auction state cannot be safely restored.");
+        }
+        auctionParticipationStatus = previous;
     }
 
     public String getAuthenticityDeclaration() { return authenticityDeclaration; }
@@ -501,8 +520,20 @@ public class Artwork {
     }
 
     public void restrictForModeration() {
+        if (!moderationRestricted) {
+            moderationVisibilityBeforeRestriction = visibility;
+        }
         this.moderationRestricted = true;
         this.visibility = Visibility.PRIVATE;
+    }
+
+    public void restoreAfterModerationAppeal() {
+        if (!moderationRestricted || moderationVisibilityBeforeRestriction == null) {
+            throw new IllegalStateException("Artwork has no restorable moderation restriction.");
+        }
+        moderationRestricted = false;
+        visibility = moderationVisibilityBeforeRestriction;
+        moderationVisibilityBeforeRestriction = null;
     }
 
     public String getOwnershipDetails() { return ownershipDetails; }
