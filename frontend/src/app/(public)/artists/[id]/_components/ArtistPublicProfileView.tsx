@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import type { ArtistPublicProfile } from "@/types/api";
+import { ArtistReviewsAndBadges } from "./ArtistReviewsAndBadges";
 
 function formatEtb(value: number): string {
   return `ETB ${new Intl.NumberFormat("en-US", {
@@ -313,6 +314,7 @@ export function ArtistPublicProfileView({ artistId }: { artistId: string }) {
           </div>
         </aside>
       </div>
+      <ArtistReviewsAndBadges artistId={profile.artistId} />
     </main>
   );
 }
