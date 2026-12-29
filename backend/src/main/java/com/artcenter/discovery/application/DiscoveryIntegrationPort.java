@@ -8,10 +8,18 @@ public interface DiscoveryIntegrationPort {
 
     DiscoveryRecommendationResult recommend(DiscoveryRecommendationCommand command);
 
+    DiscoveryRecommendationResult recommendPersonalized(PersonalizedRecommendationCommand command);
+
     DiscoverySimilarityResult searchSimilar(
             byte[] imageBytes,
             String filename,
             String contentType,
             int limit
     );
+
+    DiscoverySimilarityResult searchSimilarByImage(SimilarByImageCommand command);
+
+    DiscoveryTrendingResult getTrending(EngagementScoringCommand command);
+
+    DiscoveryTrendingResult getPopular(EngagementScoringCommand command);
 }

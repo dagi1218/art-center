@@ -2373,6 +2373,40 @@ paths:
   # ---------------------------------------------------------------------------
   # DISCOVERY, SEARCH & FEEDS (com.artcenter.discovery — Owner: Aaronabiyu07)
   # ---------------------------------------------------------------------------
+  /discovery/recommendations/personalized:
+    post:
+      summary: Rank personalized artwork recommendations using saved user preferences (FR-DSC-004)
+      tags: [Discovery]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Ranked personalized artwork scores with degraded fallback flag
+
+  /discovery/recommendations/similar-by-image:
+    post:
+      summary: Rank visually similar candidate artworks from a reference image (FR-DSC-006)
+      tags: [Discovery]
+      responses:
+        "200":
+          description: Advisory similarity ranking results
+
+  /discovery/trending:
+    post:
+      summary: Score trending artworks from recent engagement signals (FR-DSC-007)
+      tags: [Discovery]
+      responses:
+        "200":
+          description: Trending artwork ranking scores with status and degraded flag
+
+  /discovery/popular:
+    post:
+      summary: Score popular artworks from longer-term engagement signals (FR-DSC-007)
+      tags: [Discovery]
+      responses:
+        "200":
+          description: Popular artwork ranking scores with status and degraded flag
+
   /discovery/search:
     get:
       summary: Search, filter, and sort public discovery results (ART-72, ART-73, ART-60)
