@@ -4,6 +4,8 @@ import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.LifecycleState;
 import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.auction.infrastructure.AuctionSaleOfferRepository;
+import com.artcenter.sales.infrastructure.CommercialTransactionRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
@@ -31,13 +33,15 @@ class ArtworkReservationServiceTest {
     @Mock ArtworkReservationRepository reservations;
     @Mock PurchaseAgreementRepository agreements;
     @Mock AuctionRepository auctions;
+    @Mock AuctionSaleOfferRepository auctionOffers;
+    @Mock CommercialTransactionRepository transactions;
     @Mock CurrentUserPort users;
     ArtworkReservationService service;
     UUID artistId, buyerId, artworkId;
     Artwork artwork;
 
     @BeforeEach void setUp() {
-        service = new ArtworkReservationService(artworks, reservations, agreements, auctions, users);
+        service = new ArtworkReservationService(artworks, reservations, agreements, auctions, auctionOffers, transactions, users);
         artistId = UUID.randomUUID(); buyerId = UUID.randomUUID(); artworkId = UUID.randomUUID();
         artwork = mock(Artwork.class);
         lenient().when(artwork.getId()).thenReturn(artworkId);
@@ -47,6 +51,10 @@ class ArtworkReservationServiceTest {
         lenient().when(artworks.findByIdForUpdate(artworkId)).thenReturn(Optional.of(artwork));
         lenient().when(users.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(artistId, "artist@example.test", true, true, "ACTIVE", Set.of("ARTIST")));
         lenient().when(auctions.existsByArtworkIdAndStatusIn(eq(artworkId), any())).thenReturn(false);
+        lenient().when(auctionOffers.existsCommitmentForArtwork(eq(artworkId), any())).thenReturn(false);
+        lenient().when(transactions.existsByArtworkIdAndStatus(eq(artworkId), any())).thenReturn(false);
+        lenient().when(reservations.findByArtworkIdAndStatus(eq(artworkId), eq("ACTIVE")))
+            .thenReturn(Optional.empty());
     }
 
     @Test void artistCanReserveAvailableArtworkForBuyer() {
@@ -63,6 +71,14 @@ class ArtworkReservationServiceTest {
                 .isInstanceOf(DomainException.class).hasMessageContaining("not currently available");
         verify(reservations, never()).save(any());
     }
+
+        @Test void reservationRejectsActiveReservationRecordEvenIfAvailabilityIsStale() {
+        when(reservations.findByArtworkIdAndStatus(artworkId, "ACTIVE"))
+            .thenReturn(Optional.of(ArtworkReservation.create(UUID.randomUUID(), artworkId, buyerId, artistId, "Existing commitment")));
+        assertThatThrownBy(() -> service.reserve(artworkId, new ReserveArtworkRequest(UUID.randomUUID(), "New commitment")))
+            .isInstanceOf(DomainException.class).hasMessageContaining("already has an active direct-sale reservation");
+        verify(reservations, never()).save(any());
+        }
 
     @Test void agreementAutomaticallyCreatesReservationAndPersistsAgreement() {
         when(reservations.findByArtworkIdAndStatus(artworkId, "ACTIVE")).thenReturn(Optional.empty());
@@ -96,6 +112,13 @@ class ArtworkReservationServiceTest {
         when(auctions.existsByArtworkIdAndStatusIn(eq(artworkId), any())).thenReturn(true);
         assertThatThrownBy(() -> service.reserve(artworkId, new ReserveArtworkRequest(buyerId, "Commitment")))
                 .isInstanceOf(DomainException.class).hasMessageContaining("active auction");
+        verify(reservations, never()).save(any());
+    }
+
+    @Test void unresolvedAuctionWinnerOfferBlocksDirectSaleReservation() {
+        when(auctionOffers.existsCommitmentForArtwork(eq(artworkId), any())).thenReturn(true);
+        assertThatThrownBy(() -> service.reserve(artworkId, new ReserveArtworkRequest(buyerId, "Commitment")))
+                .isInstanceOf(DomainException.class).hasMessageContaining("unresolved auction winner commitment");
         verify(reservations, never()).save(any());
     }
 }

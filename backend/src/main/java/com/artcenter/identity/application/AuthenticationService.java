@@ -80,7 +80,7 @@ public class AuthenticationService {
     public LoginResult refresh(String refreshCookie) {
         RefreshToken stored = requireUsableRefreshToken(refreshCookie);
         UserAccount user = userAccountRepository.findById(stored.getUserId()).orElseThrow(this::unauthenticated);
-        if (!isPermitted(user)) {
+        if (!isPermitted(user) && !user.isModerationSuspended()) {
             stored.revoke();
             throw unauthenticated();
         }

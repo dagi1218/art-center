@@ -160,6 +160,11 @@ public class UserAccount {
         this.suspensionReason = null;
     }
 
+    public boolean isModerationSuspended() {
+        return "SUSPENDED".equals(accountStatus) && suspendedBy == null
+                && "Suspended after moderation review".equals(suspensionReason);
+    }
+
     public void anonymize() {
         this.email = "deleted-" + this.id + "@anonymized.invalid";
         this.phoneNumber = null;

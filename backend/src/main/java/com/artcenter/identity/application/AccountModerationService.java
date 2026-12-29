@@ -8,7 +8,6 @@ import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.identity.domain.AccountLifecycleEvent;
 import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.AccountLifecycleEventRepository;
-import com.artcenter.identity.infrastructure.RefreshTokenRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -22,20 +21,17 @@ import java.util.UUID;
 public class AccountModerationService implements AccountModerationPort {
 
     private final UserAccountRepository userAccountRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
     private final AccountLifecycleEventRepository lifecycleEventRepository;
     private final AuditTrailPort auditTrailPort;
     private final ApplicationEventPublisher eventPublisher;
 
     public AccountModerationService(
             UserAccountRepository userAccountRepository,
-            RefreshTokenRepository refreshTokenRepository,
             AccountLifecycleEventRepository lifecycleEventRepository,
             AuditTrailPort auditTrailPort,
             ApplicationEventPublisher eventPublisher
     ) {
         this.userAccountRepository = userAccountRepository;
-        this.refreshTokenRepository = refreshTokenRepository;
         this.lifecycleEventRepository = lifecycleEventRepository;
         this.auditTrailPort = auditTrailPort;
         this.eventPublisher = eventPublisher;
@@ -55,9 +51,8 @@ public class AccountModerationService implements AccountModerationPort {
         String reason = "Suspended after moderation review of report " + reportId;
         account.suspendForModeration();
 
-        refreshTokenRepository
-                .findAllByUserIdAndRevokedAtIsNull(accountId)
-                .forEach(token -> token.revoke());
+        // Existing access sessions are retained but the JWT filter permits a suspended
+        // account to use them only on moderation appeal endpoints.
 
         lifecycleEventRepository.save(new AccountLifecycleEvent(
                 UUID.randomUUID(),

@@ -64,9 +64,13 @@ public class AuctionSchedulingService {
                     );
 
             for (Auction auction : approvedFutureAuctions) {
-                auction.schedule();
-                artworkStatusService.transitionAuctionFromSchedule(auction.getArtworkId(), AuctionParticipationStatus.SCHEDULED,
-                        auction.getArtistId(), "Auction scheduled.");
+                auctionRepository.findByIdForUpdate(auction.getId())
+                        .filter(current -> current.getStatus() == AuctionStatus.APPROVED)
+                        .ifPresent(current -> {
+                            current.schedule();
+                            artworkStatusService.transitionAuctionFromSchedule(current.getArtworkId(), AuctionParticipationStatus.SCHEDULED,
+                                    current.getArtistId(), "Auction scheduled.");
+                        });
             }
 
             int scheduledCount = approvedFutureAuctions.size();
@@ -102,6 +106,8 @@ public class AuctionSchedulingService {
                     closedCount++;
                 }
             }
+
+            auctionOutcomeService.processDeadlines(now);
 
             long durationMs =
                     (System.nanoTime() - startTime) / 1_000_000;
@@ -140,12 +146,20 @@ public class AuctionSchedulingService {
                         now
                 );
 
-        for (Auction auction : dueAuctions) {
-            auction.activate();
-            artworkStatusService.transitionAuctionFromSchedule(auction.getArtworkId(), AuctionParticipationStatus.ACTIVE,
-                    auction.getArtistId(), "Auction activated.");
+                int activated = 0;
+                for (Auction candidate : dueAuctions) {
+            Auction auction = auctionRepository.findByIdForUpdate(candidate.getId())
+                    .filter(current -> current.getStatus() == status)
+                    .filter(current -> !current.getStartsAt().isAfter(now))
+                    .orElse(null);
+            if (auction != null) {
+                auction.activate();
+                artworkStatusService.transitionAuctionFromSchedule(auction.getArtworkId(), AuctionParticipationStatus.ACTIVE,
+                        auction.getArtistId(), "Auction activated.");
+                                activated++;
+                        }
         }
 
-        return dueAuctions.size();
+                return activated;
     }
 }

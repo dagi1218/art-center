@@ -17,11 +17,7 @@ import java.util.UUID;
 
 public interface AuctionRepository extends JpaRepository<Auction, UUID> {
 
-    Optional<Auction> findByArtworkId(UUID artworkId);
-
     Optional<Auction> findByIdAndArtistId(UUID auctionId, UUID artistId);
-
-    boolean existsByArtworkId(UUID artworkId);
 
     boolean existsByArtworkIdAndStatusIn(UUID artworkId, List<AuctionStatus> statuses);
 

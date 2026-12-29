@@ -19,10 +19,13 @@ public class CommercialTransactionService {
     private final PurchaseAgreementRepository agreements;
     private final CommissionRequestRepository commissions;
     private final ArtworkRepository artworks;
+    private final ArtworkReservationRepository reservations;
     private final CurrentUserPort users;
     public CommercialTransactionService(CommercialTransactionRepository transactions, PurchaseAgreementRepository agreements,
-            CommissionRequestRepository commissions, ArtworkRepository artworks, CurrentUserPort users) {
-        this.transactions=transactions; this.agreements=agreements; this.commissions=commissions; this.artworks=artworks; this.users=users;
+            CommissionRequestRepository commissions, ArtworkRepository artworks,
+            ArtworkReservationRepository reservations, CurrentUserPort users) {
+        this.transactions=transactions; this.agreements=agreements; this.commissions=commissions;
+        this.artworks=artworks; this.reservations=reservations; this.users=users;
     }
     public CommercialTransactionResponse create(CreateCommercialTransactionRequest request) {
         UUID actor=users.requireCurrentUser().id();
@@ -32,7 +35,10 @@ public class CommercialTransactionService {
         UUID buyer, artist, artworkId=null, commissionId=null; String terms;
         if(type==CommercialTransaction.SourceType.DIRECT_SALE) {
             PurchaseAgreement a=agreements.findById(request.sourceId()).orElseThrow(()->notFound("PURCHASE_AGREEMENT_NOT_FOUND","A recorded purchase agreement is required."));
-            Artwork artwork=artworks.findById(a.getArtworkId()).orElseThrow(()->notFound("ARTWORK_NOT_FOUND","Artwork was not found."));
+            Artwork artwork=artworks.findByIdForUpdate(a.getArtworkId()).orElseThrow(()->notFound("ARTWORK_NOT_FOUND","Artwork was not found."));
+            var reservation=reservations.findById(a.getReservationId()).orElseThrow(()->notFound("RESERVATION_NOT_FOUND","An active artwork reservation is required."));
+            if(!"ACTIVE".equals(reservation.getStatus()) || !"Reserved".equals(artwork.getCommercialStatus()))
+                throw conflict("DIRECT_SALE_COMMITMENT_NOT_ACTIVE","A direct-sale transaction requires an active reservation.");
             buyer=a.getBuyerId(); artist=artwork.getArtistId(); artworkId=artwork.getId(); terms=a.getTerms();
         } else {
             CommissionRequest c=commissions.findById(request.sourceId()).orElseThrow(()->notFound("COMMISSION_NOT_FOUND","Commission was not found."));
@@ -59,6 +65,15 @@ public class CommercialTransactionService {
         try { completed=tx.confirm(actor,Instant.now()); } catch(IllegalArgumentException e) { throw new DomainException(HttpStatus.FORBIDDEN,"TRANSACTION_PARTICIPANT_REQUIRED",e.getMessage()); }
         if(completed && tx.getArtworkId()!=null) {
             Artwork artwork=artworks.findByIdForUpdate(tx.getArtworkId()).orElseThrow(()->notFound("ARTWORK_NOT_FOUND","Artwork was not found."));
+            if (tx.getSourceType() == CommercialTransaction.SourceType.DIRECT_SALE) {
+                PurchaseAgreement agreement = agreements.findById(tx.getSourceId())
+                        .orElseThrow(() -> notFound("PURCHASE_AGREEMENT_NOT_FOUND", "Purchase agreement was not found."));
+                ArtworkReservation reservation = reservations.findById(agreement.getReservationId())
+                        .orElseThrow(() -> notFound("RESERVATION_NOT_FOUND", "Reservation was not found."));
+                if (!"ACTIVE".equals(reservation.getStatus()))
+                    throw conflict("DIRECT_SALE_COMMITMENT_NOT_ACTIVE", "The direct-sale reservation is no longer active.");
+                reservation.release("COMPLETED: both transaction participants confirmed.", true);
+            }
             artwork.markSold();
         }
         if(completed && tx.getCommissionId()!=null) commissions.findById(tx.getCommissionId()).ifPresent(c->{ if(c.getStatus()!=CommissionStatus.COMPLETED) c.markCommerciallyCompleted(); });
