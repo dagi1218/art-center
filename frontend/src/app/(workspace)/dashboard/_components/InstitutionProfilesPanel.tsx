@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { InstitutionVerificationSubmit } from "./InstitutionVerificationSubmit";
 import type {
   InstitutionProfile,
   InstitutionRequest,
@@ -486,6 +487,12 @@ export function InstitutionProfilesPanel() {
                         </a>
                       )}
                     </div>
+                    {profile.canManage && profile.verificationStatus === "UNVERIFIED" ? (
+                      <InstitutionVerificationSubmit
+                        institutionId={profile.id}
+                        onSubmitted={refreshInstitutions}
+                      />
+                    ) : null}
                   </article>
                 ))}
               </div>
