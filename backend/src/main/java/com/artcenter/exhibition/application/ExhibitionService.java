@@ -7,6 +7,7 @@ import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 import com.artcenter.identity.application.InstitutionExhibitionAuthorization;
 import com.artcenter.identity.application.ActiveArtistPort;
+import com.artcenter.identity.application.ActiveCuratorPort;
 import com.artcenter.artwork.application.ExhibitionArtworkPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,17 +29,19 @@ public class ExhibitionService {
     private final InstitutionExhibitionAuthorization institutionAuthorization;
     private final AuditTrailPort audit;
     private final ActiveArtistPort activeArtists;
+    private final ActiveCuratorPort activeCurators;
     private final ExhibitionArtworkPort eligibleArtwork;
 
     public ExhibitionService(JdbcTemplate jdbc, CurrentUserPort users,
                              InstitutionExhibitionAuthorization institutionAuthorization,
-                             AuditTrailPort audit, ActiveArtistPort activeArtists,
+                             AuditTrailPort audit, ActiveArtistPort activeArtists, ActiveCuratorPort activeCurators,
                              ExhibitionArtworkPort eligibleArtwork) {
         this.jdbc = jdbc;
         this.users = users;
         this.institutionAuthorization = institutionAuthorization;
         this.audit = audit;
         this.activeArtists = activeArtists;
+        this.activeCurators = activeCurators;
         this.eligibleArtwork = eligibleArtwork;
     }
 
@@ -77,16 +80,28 @@ public class ExhibitionService {
         }
 
         UUID organizerId = request.organizerId() == null ? actor.id() : request.organizerId();
+        UUID assignedCuratorId;
         if ("CURATOR".equals(organizerType)) {
             if (!actor.hasRole("CURATOR") || !actor.id().equals(organizerId)) {
                 throw forbidden("An active curator can create exhibitions only under their own organizer identity.");
             }
+            if (request.assignedCuratorId() != null && !actor.id().equals(request.assignedCuratorId())) {
+                throw bad("INVALID_ASSIGNED_CURATOR", "A curator-organized exhibition must be assigned to its organizer.");
+            }
+            assignedCuratorId = actor.id();
         } else {
             if (request.organizerId() == null) {
                 throw bad("INSTITUTION_REQUIRED", "An institution ID is required for an institutional exhibition.");
             }
             organizerId = request.organizerId();
             institutionAuthorization.requireCanOrganizeExhibition(organizerId, actor.id());
+            assignedCuratorId = request.assignedCuratorId();
+            if (assignedCuratorId == null) {
+                throw bad("ASSIGNED_CURATOR_REQUIRED", "An institutional exhibition must have an assigned curator.");
+            }
+            if (!activeCurators.isActiveCurator(assignedCuratorId)) {
+                throw bad("ASSIGNED_CURATOR_NOT_ACTIVE", "The assigned curator must have an active curator authorization.");
+            }
         }
 
         UUID id = UUID.randomUUID();
@@ -96,7 +111,7 @@ public class ExhibitionService {
                     created_by_id, assigned_curator_id, visibility, status, starts_at, ends_at, open_call)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, id, request.title().trim(), request.description().trim(), request.format().trim(),
-                organizerType, organizerId, actor.id(), "CURATOR".equals(organizerType) ? actor.id() : null,
+                organizerType, organizerId, actor.id(), assignedCuratorId,
                 visibility, status, timestamp(request.startsAt()), timestamp(request.endsAt()), request.openCall());
         history(id, actor.id(), "EXHIBITION_CREATED", null, status, "Authorized organizer created exhibition.");
         audit.record(actor.id(), "EXHIBITION_CREATED", "exhibition", id.toString(), null, status,
@@ -214,7 +229,10 @@ public class ExhibitionService {
     @Transactional
     public void decide(UUID exhibitionId, UUID submissionId, ExhibitionDecisionRequest request) {
         AuthenticatedUserSummary actor = users.requireCurrentUser();
-        ExhibitionResponse exhibition = requireExhibitionManager(exhibitionId, actor);
+        ExhibitionResponse exhibition = getById(exhibitionId);
+        if (!actor.hasRole("CURATOR") || !actor.id().equals(exhibition.assignedCuratorId())) {
+            throw forbidden("Only the assigned active curator can decide exhibition submissions.");
+        }
         String decision = normalize(request.decision());
         if (!"ACCEPTED".equals(decision) && !"REJECTED".equals(decision)) {
             throw bad("INVALID_SELECTION_DECISION", "Decision must be ACCEPTED or REJECTED.");
