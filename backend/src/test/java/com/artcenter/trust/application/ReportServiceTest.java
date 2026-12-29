@@ -8,7 +8,7 @@ import com.artcenter.common.ports.ArtworkModerationPort;
 import com.artcenter.common.ports.AuctionModerationPort;
 import com.artcenter.common.ports.MessageModerationPort;
 import com.artcenter.communication.domain.Message;
-import com.artcenter.communication.infrastructure.MessageRepository;
+import com.artcenter.communication.application.MessageLookupPort;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 import com.artcenter.trust.domain.ModerationAction;
@@ -54,7 +54,7 @@ class ReportServiceTest {
     private AuditTrailPort auditTrailPort;
 
     @Mock
-    private MessageRepository messageRepository;
+    private MessageLookupPort messageRepository;
 
     @Mock
     private ArtworkModerationPort artworkModerationPort;

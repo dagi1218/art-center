@@ -16,7 +16,7 @@ import com.artcenter.trust.domain.ReportTargetType;
 import com.artcenter.trust.domain.ModerationEnforcement;
 import com.artcenter.trust.infrastructure.ModerationEnforcementRepository;
 import com.artcenter.communication.domain.Message;
-import com.artcenter.communication.infrastructure.MessageRepository;
+import com.artcenter.communication.application.MessageLookupPort;
 import com.artcenter.trust.infrastructure.ReportRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,7 +35,7 @@ public class ReportService {
     private final ReportTargetValidator reportTargetValidator;
     private final CurrentUserPort currentUserPort;
     private final AuditTrailPort auditTrailPort;
-    private final MessageRepository messageRepository;
+    private final MessageLookupPort messageLookupPort;
     private final ArtworkModerationPort artworkModerationPort;
     private final MessageModerationPort messageModerationPort;
     private final AccountModerationPort accountModerationPort;
@@ -48,7 +48,7 @@ public class ReportService {
             ReportTargetValidator reportTargetValidator,
             CurrentUserPort currentUserPort,
             AuditTrailPort auditTrailPort,
-            MessageRepository messageRepository,
+            MessageLookupPort messageLookupPort,
             ArtworkModerationPort artworkModerationPort,
             MessageModerationPort messageModerationPort,
             AccountModerationPort accountModerationPort,
@@ -60,7 +60,7 @@ public class ReportService {
         this.reportTargetValidator = reportTargetValidator;
         this.currentUserPort = currentUserPort;
         this.auditTrailPort = auditTrailPort;
-        this.messageRepository = messageRepository;
+        this.messageLookupPort = messageLookupPort;
         this.artworkModerationPort = artworkModerationPort;
         this.messageModerationPort = messageModerationPort;
         this.accountModerationPort = accountModerationPort;
@@ -385,7 +385,7 @@ public class ReportService {
             );
         }
 
-        return messageRepository.findById(report.getTargetId())
+        return messageLookupPort.findById(report.getTargetId())
                 .orElseThrow(() -> new DomainException(
                         HttpStatus.NOT_FOUND,
                         "REPORTED_MESSAGE_NOT_FOUND",

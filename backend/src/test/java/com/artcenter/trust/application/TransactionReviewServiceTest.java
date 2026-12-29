@@ -3,9 +3,9 @@ package com.artcenter.trust.application;
 import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
-import com.artcenter.identity.infrastructure.UserAccountRepository;
+import com.artcenter.identity.application.UserDisplayNameLookupPort;
+import com.artcenter.sales.application.CommercialTransactionLookupPort;
 import com.artcenter.sales.domain.CommercialTransaction;
-import com.artcenter.sales.infrastructure.CommercialTransactionRepository;
 import com.artcenter.trust.api.CreateReviewRequest;
 import com.artcenter.trust.domain.TransactionReview;
 import com.artcenter.trust.infrastructure.TransactionReviewRepository;
@@ -26,9 +26,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class TransactionReviewServiceTest {
     @Mock TransactionReviewRepository reviews;
-    @Mock CommercialTransactionRepository transactions;
+    @Mock CommercialTransactionLookupPort transactions;
     @Mock CurrentUserPort users;
-    @Mock UserAccountRepository accounts;
+    @Mock UserDisplayNameLookupPort accounts;
     @Mock AuditTrailPort auditTrail;
     @InjectMocks TransactionReviewService service;
     UUID buyer=UUID.randomUUID(), artist=UUID.randomUUID(), outsider=UUID.randomUUID(), transactionId=UUID.randomUUID();
