@@ -95,7 +95,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/artists/me/profile").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/*/badges").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artists/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/artists/*/reviews").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/curators/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/exhibitions", "/api/v1/exhibitions/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artworks/mine", "/api/v1/artworks/submissions/**", "/api/v1/artworks/sensitive-changes/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artworks/*/media/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artworks/*").permitAll()
@@ -114,6 +116,11 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health/dependencies").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 );
+
+        http.addFilterBefore(
+                new SameOriginCsrfFilter(parseAllowedOrigins(), objectMapper),
+                UsernamePasswordAuthenticationFilter.class
+        );
 
         JwtTokenService tokens = jwtTokenService.getIfAvailable();
         UserAccountRepository users = userAccountRepository.getIfAvailable();
@@ -137,11 +144,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        List<String> origins = Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
-        config.setAllowedOrigins(origins);
+        config.setAllowedOrigins(parseAllowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
@@ -149,6 +152,13 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
+    }
+
+    private List<String> parseAllowedOrigins() {
+        return Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
     
 }

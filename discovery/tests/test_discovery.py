@@ -266,6 +266,20 @@ def test_prod_env_rejects_dev_default_token(monkeypatch) -> None:
         get_settings.cache_clear()
 
 
+def test_prod_startup_fails_fast_with_dev_default_token(monkeypatch) -> None:
+    import pytest
+
+    monkeypatch.setenv("DISCOVERY_ENV", "prod")
+    monkeypatch.setenv("DISCOVERY_INTERNAL_TOKEN", "dev-internal-token-change-me")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="not configured safely"):
+            with TestClient(app):
+                pass
+    finally:
+        get_settings.cache_clear()
+
+
 def _engagement_request(events: list[dict], as_of: datetime) -> EngagementScoringRequest:
     return EngagementScoringRequest(
         candidates=[
