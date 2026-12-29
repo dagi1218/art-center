@@ -79,12 +79,113 @@ public class DiscoveryGatewayService implements DiscoveryIntegrationPort {
     }
 
     @Override
-    public DiscoverySimilarityResult searchSimilar(
-            byte[] imageBytes,
-            String filename,
-            String contentType,
-            int limit
-    ) {
+    public DiscoveryRecommendationResult recommendPersonalized(PersonalizedRecommendationCommand command) {
+        if (command == null) {
+            return new DiscoveryRecommendationResult(List.of(), false);
+        }
+        int clampedLimit = Math.min(MAX_RECOMMENDATION_LIMIT, Math.max(1, command.limit()));
+        List<PersonalizedRecommendationCommand.Candidate> safeCandidates =
+                command.candidates() == null ? List.of() : command.candidates().stream()
+                        .filter(c -> c != null && c.artworkId() != null && !c.artworkId().isBlank())
+                        .limit(MAX_CANDIDATES)
+                        .toList();
+        if (safeCandidates.isEmpty()) {
+            return new DiscoveryRecommendationResult(List.of(), false);
+        }
+
+        PersonalizedRecommendationCommand sanitized = new PersonalizedRecommendationCommand(
+                safeCandidates,
+                command.editorialArtworkIds() == null ? List.of() : command.editorialArtworkIds(),
+                command.preferences(),
+                command.behaviorSignals() == null ? List.of() : command.behaviorSignals(),
+                command.searchSort(),
+                clampedLimit
+        );
+
+        return pythonDiscoveryClient.fetchPersonalizedRecommendations(sanitized)
+                .map(results -> new DiscoveryRecommendationResult(results, false))
+                .orElseGet(() -> {
+                    List<DiscoveryCandidateInput> fallbackInputs = safeCandidates.stream()
+                            .filter(PersonalizedRecommendationCommand.Candidate::isPublic)
+                            .map(c -> new DiscoveryCandidateInput(c.artworkId(), c.category()))
+                            .toList();
+                    List<String> prefs = command.preferences() == null || command.preferences().categories() == null
+                            ? List.of()
+                            : command.preferences().categories();
+                    return new DiscoveryRecommendationResult(
+                            fallbackRank(fallbackInputs, prefs, clampedLimit),
+                            true
+                    );
+                });
+    }
+
+    @Override
+    public DiscoverySimilarityResult searchSimilarByImage(SimilarByImageCommand command) {
+        if (command == null) {
+            throw new DomainException(
+                    HttpStatus.BAD_REQUEST, "EMPTY_REFERENCE_IMAGE", "Reference image file must not be empty.");
+        }
+        validateImage(command.imageBytes(), command.contentType());
+        int clampedLimit = Math.min(MAX_SIMILARITY_LIMIT, Math.max(1, command.limit()));
+        List<SimilarByImageCommand.Candidate> safeCandidates = command.candidates() == null
+                ? List.of()
+                : command.candidates().stream()
+                        .filter(c -> c != null && c.artworkId() != null && !c.artworkId().isBlank())
+                        .limit(MAX_CANDIDATES)
+                        .toList();
+
+        SimilarByImageCommand sanitized = new SimilarByImageCommand(
+                command.imageBytes(),
+                command.filename(),
+                command.contentType(),
+                safeCandidates,
+                clampedLimit
+        );
+
+        return pythonDiscoveryClient.fetchSimilarByImage(sanitized)
+                .orElseGet(() -> new DiscoverySimilarityResult(DEFAULT_ADVISORY_NOTICE, List.of(), true));
+    }
+
+    @Override
+    public DiscoveryTrendingResult getTrending(EngagementScoringCommand command) {
+        EngagementScoringCommand sanitized = sanitizeEngagementCommand(command);
+        if (sanitized.candidates().isEmpty()) {
+            return new DiscoveryTrendingResult("ok", List.of(), false);
+        }
+        return pythonDiscoveryClient.fetchTrending(sanitized)
+                .orElseGet(() -> new DiscoveryTrendingResult("unavailable", List.of(), true));
+    }
+
+    @Override
+    public DiscoveryTrendingResult getPopular(EngagementScoringCommand command) {
+        EngagementScoringCommand sanitized = sanitizeEngagementCommand(command);
+        if (sanitized.candidates().isEmpty()) {
+            return new DiscoveryTrendingResult("ok", List.of(), false);
+        }
+        return pythonDiscoveryClient.fetchPopular(sanitized)
+                .orElseGet(() -> new DiscoveryTrendingResult("unavailable", List.of(), true));
+    }
+
+    private EngagementScoringCommand sanitizeEngagementCommand(EngagementScoringCommand command) {
+        if (command == null) {
+            return new EngagementScoringCommand(List.of(), List.of(), null, 20);
+        }
+        int clampedLimit = Math.min(MAX_RECOMMENDATION_LIMIT, Math.max(1, command.limit()));
+        List<EngagementScoringCommand.Candidate> safeCandidates = command.candidates() == null
+                ? List.of()
+                : command.candidates().stream()
+                        .filter(c -> c != null && c.artworkId() != null && !c.artworkId().isBlank())
+                        .limit(MAX_CANDIDATES)
+                        .toList();
+        List<EngagementScoringCommand.Event> safeEvents = command.events() == null
+                ? List.of()
+                : command.events().stream()
+                        .filter(e -> e != null && e.artworkId() != null && !e.artworkId().isBlank())
+                        .toList();
+        return new EngagementScoringCommand(safeCandidates, safeEvents, command.asOf(), clampedLimit);
+    }
+
+    private void validateImage(byte[] imageBytes, String contentType) {
         if (imageBytes == null || imageBytes.length == 0) {
             throw new DomainException(
                     HttpStatus.BAD_REQUEST,
@@ -107,7 +208,16 @@ public class DiscoveryGatewayService implements DiscoveryIntegrationPort {
                     "Similarity search requires an image content type."
             );
         }
+    }
 
+    @Override
+    public DiscoverySimilarityResult searchSimilar(
+            byte[] imageBytes,
+            String filename,
+            String contentType,
+            int limit
+    ) {
+        validateImage(imageBytes, contentType);
         int clampedLimit = Math.min(MAX_SIMILARITY_LIMIT, Math.max(1, limit));
         return pythonDiscoveryClient.fetchSimilarArtworks(imageBytes, filename, contentType, clampedLimit)
                 .orElseGet(() -> new DiscoverySimilarityResult(DEFAULT_ADVISORY_NOTICE, List.of(), true));

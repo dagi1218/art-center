@@ -97,4 +97,49 @@ class DiscoveryGatewayServiceTest {
 
         verifyNoInteractions(pythonDiscoveryClient);
     }
+
+    @Test
+    void personalizedFallsBackToPublicPreferenceOrderWhenUnavailable() {
+        when(pythonDiscoveryClient.fetchPersonalizedRecommendations(any())).thenReturn(Optional.empty());
+
+        DiscoveryRecommendationResult result = gatewayService.recommendPersonalized(
+                new PersonalizedRecommendationCommand(
+                        List.of(
+                                new PersonalizedRecommendationCommand.Candidate("hidden", false, "Painting", null, List.of(), null),
+                                new PersonalizedRecommendationCommand.Candidate("aw-1", true, "Sculpture", null, List.of(), null),
+                                new PersonalizedRecommendationCommand.Candidate("aw-2", true, "Painting", null, List.of(), null)
+                        ),
+                        List.of(),
+                        new PersonalizedRecommendationCommand.Preferences(List.of("Painting"), List.of(), List.of()),
+                        List.of(),
+                        null,
+                        10
+                )
+        );
+
+        assertThat(result.degraded()).isTrue();
+        assertThat(result.results()).extracting(ScoredArtworkResult::artworkId)
+                .containsExactly("aw-2", "aw-1");
+    }
+
+    @Test
+    void trendingAndPopularFallBackSafelyWhenDiscoveryDown() {
+        when(pythonDiscoveryClient.fetchTrending(any())).thenReturn(Optional.empty());
+        when(pythonDiscoveryClient.fetchPopular(any())).thenReturn(Optional.empty());
+
+        EngagementScoringCommand cmd = new EngagementScoringCommand(
+                List.of(new EngagementScoringCommand.Candidate("aw-1", true, true, true)),
+                List.of(),
+                null,
+                10
+        );
+
+        DiscoveryTrendingResult trending = gatewayService.getTrending(cmd);
+        DiscoveryTrendingResult popular = gatewayService.getPopular(cmd);
+
+        assertThat(trending.degraded()).isTrue();
+        assertThat(trending.status()).isEqualTo("unavailable");
+        assertThat(popular.degraded()).isTrue();
+        assertThat(popular.status()).isEqualTo("unavailable");
+    }
 }
