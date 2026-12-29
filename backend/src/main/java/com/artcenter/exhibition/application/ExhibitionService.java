@@ -180,7 +180,7 @@ public class ExhibitionService {
     public void submit(UUID exhibitionId, ExhibitionSubmissionRequest request) {
         AuthenticatedUserSummary actor = users.requireCurrentUser();
         if (!actor.hasRole("ARTIST")) throw forbidden("An active artist role is required to submit artwork.");
-        ExhibitionResponse exhibition = getById(exhibitionId);
+        ExhibitionResponse exhibition = get(exhibitionId);
         boolean invited = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM exhibition_invitations WHERE exhibition_id = ? AND artist_id = ? AND status = 'PENDING')",
                 Boolean.class, exhibitionId, actor.id());
         if (!exhibition.openCall() && !invited) {
