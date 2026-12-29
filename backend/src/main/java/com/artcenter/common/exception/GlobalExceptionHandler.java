@@ -124,12 +124,10 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         log.error(
-                "Unhandled request exception: correlationId={}, path={}, exceptionType={}, exceptionMessage={}",
+                "Unhandled request exception: correlationId={}, path={}, exceptionType={}",
                 correlationId(),
                 request.getRequestURI(),
-                ex.getClass().getSimpleName(),
-                ex.getMessage(),
-                ex
+                ex.getClass().getSimpleName()
         );
 
         return buildError(

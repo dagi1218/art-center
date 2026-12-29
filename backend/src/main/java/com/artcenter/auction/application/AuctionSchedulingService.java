@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,11 +18,6 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
-@ConditionalOnProperty(
-        name = "artcenter.auction.scheduling.enabled",
-        havingValue = "true",
-        matchIfMissing = true
-)
 public class AuctionSchedulingService {
 
     private static final Logger log =
