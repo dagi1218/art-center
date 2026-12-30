@@ -145,6 +145,8 @@ public class PrivacyPersonalDataQuery {
         execute("DELETE FROM email_verification_tokens WHERE user_id = :userId", userId);
         execute("DELETE FROM phone_verification_otps WHERE user_id = :userId", userId);
         execute("DELETE FROM password_reset_tokens WHERE user_id = :userId", userId);
+        execute("DELETE FROM oauth_phone_tickets WHERE user_id = :userId", userId);
+        execute("DELETE FROM oauth_identities WHERE user_id = :userId", userId);
         execute("DELETE FROM notification_preferences WHERE recipient_id = :userId", userId);
         execute("DELETE FROM recommendation_preferences WHERE user_id = :userId", userId);
     }
@@ -154,6 +156,8 @@ public class PrivacyPersonalDataQuery {
         execute("DELETE FROM email_verification_tokens WHERE user_id = :userId", userId);
         execute("DELETE FROM phone_verification_otps WHERE user_id = :userId", userId);
         execute("DELETE FROM password_reset_tokens WHERE user_id = :userId", userId);
+        execute("DELETE FROM oauth_phone_tickets WHERE user_id = :userId", userId);
+        execute("DELETE FROM oauth_identities WHERE user_id = :userId", userId);
         execute("DELETE FROM notification_preferences WHERE recipient_id = :userId", userId);
         execute("""
                 DELETE FROM notification_email_attempts

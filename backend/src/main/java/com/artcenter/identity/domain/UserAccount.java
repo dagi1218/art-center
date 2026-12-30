@@ -255,6 +255,13 @@ public class UserAccount {
         activateWhenContactVerified();
     }
 
+    public void assignUnverifiedPhone(String phoneNumber) {
+        if (this.phoneVerified) {
+            throw new IllegalStateException("A verified phone number cannot be replaced here.");
+        }
+        this.phoneNumber = phoneNumber;
+    }
+
     private void activateWhenContactVerified() {
         if (emailVerified && phoneVerified && "PENDING_VERIFICATION".equals(accountStatus)) {
             this.accountStatus = "ACTIVE";

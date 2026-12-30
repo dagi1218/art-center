@@ -48,6 +48,7 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
 ## 3. Authentication, Roles & Commercial Idempotency
 
 - **Cookies:** `POST /api/v1/auth/login` sets `HttpOnly`, `SameSite=Lax` cookies (`artcenter_access`, `artcenter_refresh`). Google OAuth2 enters at `/oauth2/authorization/google`. Always call `apiFetch(...)` with `credentials: "include"`—never store JWTs in `localStorage`.
+- **Google sign-in (`ART-23`):** The backend validates the Google ID token before linking or creating an account. An existing email is linked to the same user; a new Google email creates one pending buyer account. Google can satisfy email verification, but phone verification remains mandatory. A session cookie is issued only for an `ACTIVE` account with verified email and phone. Incomplete accounts receive a short-lived ticket for `POST /api/v1/auth/oauth/phone`, then complete `POST /api/v1/auth/sms/verify` and sign in again. Provider failure, an unverified Google email, or missing `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` cannot establish a session.
 - **Session expiry and renewal (ART-18):** Access cookies last `JWT_ACCESS_EXPIRATION_MINUTES` (default 15). Refresh cookies last `JWT_REFRESH_EXPIRATION_DAYS` (default 7). `POST /api/v1/auth/refresh` uses the refresh cookie to issue a new access cookie and rotate the refresh cookie. `POST /api/v1/auth/logout` revokes the current refresh-token session and clears both cookies. A revoked or expired session cannot call protected operations. Session credentials stay in HttpOnly cookies and are not returned in JSON bodies, URLs, or logs.
 - **Role & Verification Enforcement:**
   - Protected routes check active roles (`BUYER`, `ARTIST`, `CURATOR`, `INSTITUTION_REP`, `ADMIN`) via Spring Security `@PreAuthorize` or `CurrentUserPort` / `AuthorizationService`.
@@ -66,12 +67,12 @@ Follow these rules across all 9 backend modules (`backend/`) and frontend API co
 
 ## 4. Module Endpoint Inventory & Owners
 
-Full schemas, validation constraints, error responses, and examples are in [openapi.yaml](openapi.yaml) (`116` paths, `137` HTTP operations, `93` schemas).
+Full schemas, validation constraints, error responses, and examples are in [openapi.yaml](openapi.yaml) (`141` paths, `164` HTTP operations, `101` schemas).
 
 | Module (`com.artcenter.*`) | Owner | Primary Endpoints |
 | --- | --- | --- |
 | `common` / `Operations` | **Biruktawit** | `GET /health` |
-| `identity` (`Auth`, `Users`, `Privacy`) | **Obssa** | `/auth/{register,verify-email,sms/send,sms/verify,login,refresh,logout,password/forgot,password/reset,me}`, `PATCH /users/me`, `POST /users/me/deactivate`, `POST /auth/reactivate`, `GET /privacy/{me,requests,requests/{requestId}}`, `POST /privacy/{export,delete}` |
+| `identity` (`Auth`, `Users`, `Privacy`) | **Obssa** | `/auth/{register,verify-email,sms/send,sms/verify,oauth/phone,login,refresh,logout,password/forgot,password/reset,me}`, `PATCH /users/me`, `POST /users/me/deactivate`, `POST /auth/reactivate`, `GET /privacy/{me,requests,requests/{requestId}}`, `POST /privacy/{export,delete}` |
 | `identity` (`Onboarding`) & `admin` (`Governance`) | **Dagimawi** | `/onboarding/artist/{apply,application,invitations,invitations/{token}/accept,workspace,workspace/drafts,reinstatement}`, `/onboarding/curator/apply`, `/institutions*`, `/artists/{id}`, `/artists/me/profile` |
 | `artwork` | **Natanim** | `/artworks*`, `/artworks/{id}/{publish,archive,restore,media}` |
 | `sales` | **Abel** | `POST /inquiries`, `/commissions*`, `/artworks/{id}/reservations`, `/purchase-agreements`, `/reservations/{id}/release` |
