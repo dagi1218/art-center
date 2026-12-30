@@ -159,10 +159,29 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /auth/oauth/phone:
+    post:
+      summary: Enroll a phone number after Google sign-in (ART-23)
+      description: Accepts the short-lived ticket issued when Google authentication succeeds but phone verification is still required. Sends an SMS OTP. Does not establish a session.
+      tags: [Identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthPhoneRequest"
+      responses:
+        "202":
+          description: Phone enrolled and OTP dispatched
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /auth/login:
     post:
       summary: Authenticate with email + password; sets HttpOnly JWT cookies (ART-16)
-      description: Sets `artcenter_access` (15m) and `artcenter_refresh` (7d) HttpOnly SameSite=Lax cookies. Also supports Google OAuth2 redirect via `/oauth2/authorization/google` (ART-23).
+      description: Sets `artcenter_access` (15m) and `artcenter_refresh` (7d) HttpOnly SameSite=Lax cookies. Google sign-in starts at `/oauth2/authorization/google` and returns to `/login/oauth2/code/google` (ART-23). A session is issued only after email and phone verification. New Google accounts enroll a phone number with `POST /auth/oauth/phone`.
       tags: [Identity]
       requestBody:
         required: true
@@ -4240,6 +4259,18 @@ components:
         email:
           type: string
           format: email
+
+    OAuthPhoneRequest:
+      type: object
+      required: [ticket, phoneNumber]
+      properties:
+        ticket:
+          type: string
+          minLength: 16
+        phoneNumber:
+          type: string
+          pattern: '^\\+[1-9][0-9]{7,14}$'
+          example: "+251912345678"
 
     SmsSendRequest:
       type: object
