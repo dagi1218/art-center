@@ -1,5 +1,6 @@
 package com.artcenter.identity.application;
 
+import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.api.LoginRequest;
 import com.artcenter.identity.api.UserProfileResponse;
@@ -34,6 +35,7 @@ public class AuthenticationService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final LoginAttemptLimiter loginAttemptLimiter;
+    private final AuditTrailPort auditTrailPort;
     private final String dummyPasswordHash;
 
     public AuthenticationService(
@@ -42,7 +44,8 @@ public class AuthenticationService {
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
             JwtTokenService jwtTokenService,
-            LoginAttemptLimiter loginAttemptLimiter
+            LoginAttemptLimiter loginAttemptLimiter,
+            AuditTrailPort auditTrailPort
     ) {
         this.userAccountRepository = userAccountRepository;
         this.userRoleRepository = userRoleRepository;
@@ -50,6 +53,7 @@ public class AuthenticationService {
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.loginAttemptLimiter = loginAttemptLimiter;
+        this.auditTrailPort = auditTrailPort;
         this.dummyPasswordHash = passwordEncoder.encode("artcenter-dummy-password");
     }
 
@@ -57,6 +61,7 @@ public class AuthenticationService {
     public LoginResult login(LoginRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (loginAttemptLimiter.isBlocked(email)) {
+            recordLoginFailure(null, email, "Login blocked after repeated failures");
             throw invalidCredentials();
         }
 
@@ -67,13 +72,24 @@ public class AuthenticationService {
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
         if (user == null || user.getPasswordHash() == null || !passwordMatches) {
             loginAttemptLimiter.recordFailure(email);
+            recordLoginFailure(user == null ? null : user.getId(), email, "Invalid credentials");
             throw invalidCredentials();
         }
 
         denyIfNotPermitted(user);
         loginAttemptLimiter.reset(email);
 
-        return issueSession(user, activeRoles(user.getId()));
+        LoginResult session = issueSession(user, activeRoles(user.getId()));
+        auditTrailPort.record(
+                user.getId(),
+                "LOGIN_SUCCEEDED",
+                "USER",
+                user.getId().toString(),
+                null,
+                user.getAccountStatus(),
+                "Authenticated session issued"
+        );
+        return session;
     }
 
     @Transactional
@@ -95,6 +111,7 @@ public class AuthenticationService {
         RefreshToken stored = findRefreshToken(refreshCookie).orElse(null);
         if (stored != null && stored.isUsable()) {
             stored.revoke();
+            recordLogout(stored.getUserId());
             return;
         }
         if (stored != null && stored.getRevokedAt() != null) {
@@ -108,6 +125,7 @@ public class AuthenticationService {
             throw unauthenticated();
         }
         session.revoke();
+        recordLogout(session.getUserId());
     }
 
     private LoginResult issueSession(UserAccount user, Set<String> roles) {
@@ -187,21 +205,49 @@ public class AuthenticationService {
     private void denyIfNotPermitted(UserAccount user) {
         String status = user.getAccountStatus();
         if ("SUSPENDED".equals(status)) {
+            recordLoginFailure(user.getId(), user.getId().toString(), "ACCOUNT_SUSPENDED");
             throw new DomainException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "This account is suspended.");
         }
         if ("DEACTIVATED".equals(status)) {
+            recordLoginFailure(user.getId(), user.getId().toString(), "ACCOUNT_DEACTIVATED");
             throw new DomainException(HttpStatus.FORBIDDEN, "ACCOUNT_DEACTIVATED", "This account is deactivated.");
         }
         if ("ANONYMIZED".equals(status)) {
+            recordLoginFailure(user.getId(), user.getId().toString(), "ACCOUNT_ANONYMIZED");
             throw new DomainException(HttpStatus.FORBIDDEN, "ACCOUNT_ANONYMIZED", "This account has been anonymized.");
         }
         if (!isPermitted(user)) {
+            recordLoginFailure(user.getId(), user.getId().toString(), "ACCOUNT_NOT_VERIFIED");
             throw new DomainException(
                     HttpStatus.FORBIDDEN,
                     "ACCOUNT_NOT_VERIFIED",
                     "This account is not permitted to authenticate until verification is complete."
             );
         }
+    }
+
+    private void recordLoginFailure(UUID actorId, String targetId, String reason) {
+        auditTrailPort.recordCommitted(
+                actorId,
+                "LOGIN_FAILED",
+                "USER",
+                targetId,
+                null,
+                null,
+                reason
+        );
+    }
+
+    private void recordLogout(UUID userId) {
+        auditTrailPort.record(
+                userId,
+                "LOGOUT",
+                "USER",
+                userId.toString(),
+                "AUTHENTICATED",
+                "SIGNED_OUT",
+                "Session revoked"
+        );
     }
 
     private DomainException invalidCredentials() {

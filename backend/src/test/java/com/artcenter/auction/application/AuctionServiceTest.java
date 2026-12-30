@@ -345,6 +345,8 @@ class AuctionServiceTest {
 
         assertThat(response.status()).isEqualTo(AuctionStatus.APPROVED);
         verify(auctionRepository).save(auction);
+        verify(auditTrail).record(admin.id(), "AUCTION_APPROVED", "AUCTION", auctionId.toString(),
+                "PENDING_REVIEW", "APPROVED", "Auction listing approved.");
     }
 
     @Test
@@ -364,6 +366,8 @@ class AuctionServiceTest {
 
         assertThat(response.status()).isEqualTo(AuctionStatus.REJECTED);
         verify(auctionRepository).save(auction);
+        verify(auditTrail).record(admin.id(), "AUCTION_REJECTED", "AUCTION", auctionId.toString(),
+                "PENDING_REVIEW", "REJECTED", "Auction listing rejected.");
     }
 
     @Test
