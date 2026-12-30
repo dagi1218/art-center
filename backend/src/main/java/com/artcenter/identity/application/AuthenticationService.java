@@ -93,6 +93,22 @@ public class AuthenticationService {
     }
 
     @Transactional
+    public LoginResult establishSession(UserAccount user) {
+        denyIfNotPermitted(user);
+        LoginResult session = issueSession(user, activeRoles(user.getId()));
+        auditTrailPort.record(
+                user.getId(),
+                "LOGIN_SUCCEEDED",
+                "USER",
+                user.getId().toString(),
+                null,
+                user.getAccountStatus(),
+                "Authenticated session issued"
+        );
+        return session;
+    }
+
+    @Transactional
     public LoginResult refresh(String refreshCookie) {
         RefreshToken stored = requireUsableRefreshToken(refreshCookie);
         UserAccount user = userAccountRepository.findById(stored.getUserId()).orElseThrow(this::unauthenticated);
