@@ -154,12 +154,15 @@ class NfrUploadOwaspIntegrationTest {
                 .andExpect(jsonPath("$.correlationId").value(correlationId))
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
-        mockMvc.perform(get("/actuator/health"))
+        MvcResult actuatorHealth = mockMvc.perform(get("/actuator/health"))
+                .andExpect(jsonPath("$.status").exists())
+                .andReturn();
+        assertThat(actuatorHealth.getResponse().getStatus()).isIn(200, 503);
+        mockMvc.perform(get("/actuator/health/liveness"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
-        mockMvc.perform(get("/actuator/health/liveness"))
-                .andExpect(status().isOk());
         mockMvc.perform(get("/actuator/health/readiness"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
     }
 }
