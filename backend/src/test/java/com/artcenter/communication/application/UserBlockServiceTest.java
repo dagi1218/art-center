@@ -60,6 +60,18 @@ class UserBlockServiceTest {
     }
 
     @Test
+    void shouldPreventBlockerFromStartingANewConversationWithBlockedUser() {
+        UUID blockerId = UUID.randomUUID();
+        UUID blockedId = UUID.randomUUID();
+        doReturn(false).when(userBlockRepository).existsByBlockerIdAndBlockedId(blockedId, blockerId);
+        doReturn(true).when(userBlockRepository).existsByBlockerIdAndBlockedId(blockerId, blockedId);
+
+        assertFalse(userBlockService.canInitiateDirectConversation(blockerId, blockedId));
+        assertThrows(UserBlockedException.class,
+                () -> userBlockService.ensureCanInitiateDirectConversation(blockerId, blockedId));
+    }
+
+    @Test
     void shouldAllowConversationWhenNoBlockExists() {
         UUID senderId = UUID.randomUUID();
         UUID recipientId = UUID.randomUUID();
