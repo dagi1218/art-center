@@ -3737,6 +3737,7 @@ paths:
   /admin/audit-logs:
     get:
       summary: Query immutable platform audit logs (ART-99)
+      description: Returns append-only audit records for authorized administrators. Records capture actor, action, target, previous state, new state, reason, and timestamp. Credential material is omitted. Records remain after inbox or account deletion.
       x-required-roles: [ADMIN]
       tags: [Admin]
       security:
@@ -6305,6 +6306,10 @@ components:
         targetType:
           type: string
         targetId:
+          type: string
+        previousState:
+          type: string
+        newState:
           type: string
         reason:
           type: string
