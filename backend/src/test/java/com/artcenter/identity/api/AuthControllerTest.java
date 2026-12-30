@@ -9,6 +9,7 @@ import com.artcenter.identity.application.CurrentAccountService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
+import com.artcenter.identity.application.GoogleOAuthService;
 import com.artcenter.identity.application.AccountLifecycleService;
 import com.artcenter.identity.application.PasswordRecoveryService;
 import com.artcenter.identity.application.PhoneVerificationService;
@@ -76,6 +77,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private AccountLifecycleService accountLifecycleService;
+
+    @MockitoBean
+    private GoogleOAuthService googleOAuthService;
 
     @Test
     void loginReturnsProfileAndHttpOnlyCookies() throws Exception {

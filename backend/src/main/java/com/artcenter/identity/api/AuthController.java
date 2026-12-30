@@ -7,6 +7,7 @@ import com.artcenter.identity.application.CurrentAccountService;
 import com.artcenter.identity.application.JwtTokenService;
 import com.artcenter.identity.application.RegistrationService;
 import com.artcenter.identity.application.EmailVerificationService;
+import com.artcenter.identity.application.GoogleOAuthService;
 import com.artcenter.identity.application.AccountLifecycleService;
 import com.artcenter.identity.application.PasswordRecoveryService;
 import com.artcenter.identity.application.PhoneVerificationService;
@@ -41,6 +42,7 @@ public class AuthController {
     private final CurrentAccountService currentAccountService;
     private final PasswordRecoveryService passwordRecoveryService;
     private final AccountLifecycleService accountLifecycleService;
+    private final GoogleOAuthService googleOAuthService;
 
     public AuthController(
             AuthenticationService authenticationService,
@@ -51,7 +53,8 @@ public class AuthController {
             PhoneVerificationService phoneVerificationService,
             CurrentAccountService currentAccountService,
             PasswordRecoveryService passwordRecoveryService,
-            AccountLifecycleService accountLifecycleService
+            AccountLifecycleService accountLifecycleService,
+            GoogleOAuthService googleOAuthService
     ) {
         this.authenticationService = authenticationService;
         this.authCookieService = authCookieService;
@@ -62,6 +65,7 @@ public class AuthController {
         this.currentAccountService = currentAccountService;
         this.passwordRecoveryService = passwordRecoveryService;
         this.accountLifecycleService = accountLifecycleService;
+        this.googleOAuthService = googleOAuthService;
     }
 
     @PostMapping("/reactivate")
@@ -172,5 +176,12 @@ public class AuthController {
     @Operation(summary = "Verify mandatory phone SMS OTP code (ART-15)")
     public UserProfileResponse verifySms(@Valid @RequestBody SmsVerifyRequest request) {
         return phoneVerificationService.verify(request.phoneNumber(), request.code());
+    }
+
+    @PostMapping("/oauth/phone")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Enroll a phone number after Google sign-in when verification is still required (ART-23)")
+    public void enrollOAuthPhone(@Valid @RequestBody OAuthPhoneRequest request) {
+        googleOAuthService.enrollPhone(request.ticket(), request.phoneNumber());
     }
 }
