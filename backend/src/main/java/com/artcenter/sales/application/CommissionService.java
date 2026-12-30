@@ -169,6 +169,21 @@ public class CommissionService {
                 note = "Commission terms accepted.";
             }
 
+            case DECLINE -> {
+                if (commission.getStatus() == CommissionStatus.REQUESTED) {
+                    requireArtist(commission, actorId);
+                    eventType = "REQUEST_DECLINED";
+                    note = "The artist declined the commission request.";
+                } else if (commission.getStatus() == CommissionStatus.PROPOSED) {
+                    requireBuyer(commission, actorId);
+                    eventType = "PROPOSAL_DECLINED";
+                    note = "The buyer declined the proposed commission terms.";
+                } else {
+                    throw invalidTransition();
+                }
+                commission.decline();
+            }
+
             case UPDATE_PROGRESS -> {
                 requireArtist(commission, actorId);
                 requireStatusOneOf(
@@ -344,6 +359,8 @@ public class CommissionService {
         return switch (eventType) {
             case "TERMS_PROPOSED" -> "Commission terms proposed";
             case "TERMS_ACCEPTED" -> "Commission accepted";
+            case "REQUEST_DECLINED" -> "Commission request declined";
+            case "PROPOSAL_DECLINED" -> "Commission proposal declined";
             case "PROGRESS_UPDATED" -> "Commission progress updated";
             case "CANCELLATION_REQUESTED" -> "Cancellation requested";
             case "CANCELLATION_ACCEPTED" -> "Commission cancelled";
@@ -358,6 +375,8 @@ public class CommissionService {
         return switch (eventType) {
             case "TERMS_PROPOSED" -> "The artist has proposed commission terms.";
             case "TERMS_ACCEPTED" -> "The buyer has accepted the commission terms.";
+            case "REQUEST_DECLINED" -> "The artist declined the commission request.";
+            case "PROPOSAL_DECLINED" -> "The buyer declined the proposed commission terms.";
             case "PROGRESS_UPDATED" -> "The artist has posted a progress update.";
             case "CANCELLATION_REQUESTED" -> "The other participant has requested cancellation. Your response is required.";
             case "CANCELLATION_ACCEPTED" -> "The cancellation request was accepted.";
