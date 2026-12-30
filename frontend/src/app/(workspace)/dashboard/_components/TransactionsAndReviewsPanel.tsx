@@ -66,7 +66,7 @@ export function TransactionsAndReviewsPanel() {
       }),
     onSuccess: () => {
       setErrorMsg("");
-      setNotice("Review published on the artist profile.");
+      setNotice("Review published.");
       setComment("");
     },
     onError: (err) => {
@@ -78,7 +78,7 @@ export function TransactionsAndReviewsPanel() {
     <section className="space-y-6">
       <div>
         <p className="label text-accent">ART-47 · ART-80 · ART-81</p>
-        <h2 className="font-display text-3xl mt-1">Transactions &amp; collector reviews</h2>
+        <h2 className="font-display text-3xl mt-1">Transactions &amp; participant reviews</h2>
       </div>
 
       {notice ? <StatusBanner tone="success">{notice}</StatusBanner> : null}
@@ -86,11 +86,14 @@ export function TransactionsAndReviewsPanel() {
 
       <GlassCard className="p-6 space-y-4 max-w-2xl">
         <div className="flex flex-wrap gap-2">
+          <label htmlFor="transaction-lookup" className="sr-only">Commercial transaction ID</label>
           <input
+            id="transaction-lookup"
             type="text"
             value={txId}
             onChange={(e) => setTxId(e.target.value)}
             placeholder="Enter commercial transaction UUID"
+            aria-describedby="transaction-lookup-help"
             className="flex-1 min-w-[220px] bg-transparent border rule rounded-xl px-4 py-3 text-sm"
           />
           <button
@@ -102,6 +105,9 @@ export function TransactionsAndReviewsPanel() {
             Lookup
           </button>
         </div>
+        <p id="transaction-lookup-help" className="text-xs opacity-70">
+          Enter the transaction ID shared by the buyer or artist. Both participants must confirm completion before either can review.
+        </p>
 
         {tx ? (
           <div className="border rule rounded-2xl p-5 space-y-4">
@@ -114,14 +120,19 @@ export function TransactionsAndReviewsPanel() {
               {tx.artistConfirmedAt ? "Yes" : "Pending"}
             </p>
             {tx.status !== "COMPLETED" ? (
-              <button
-                type="button"
-                disabled={confirmMutation.isPending}
-                onClick={() => confirmMutation.mutate(tx.id)}
-                className="btn btn-ink"
-              >
-                Confirm completion
-              </button>
+              <>
+                <p className="text-sm opacity-80">
+                  Waiting for both buyer and artist to confirm completion. Your confirmation is recorded once submitted.
+                </p>
+                <button
+                  type="button"
+                  disabled={confirmMutation.isPending}
+                  onClick={() => confirmMutation.mutate(tx.id)}
+                  className="btn btn-ink"
+                >
+                  {confirmMutation.isPending ? "Confirming…" : "Confirm completion"}
+                </button>
+              </>
             ) : (
               <div className="pt-3 border-t rule space-y-3">
                 <p className="label text-accent">Submit transaction review</p>
@@ -140,8 +151,13 @@ export function TransactionsAndReviewsPanel() {
                     ))}
                   </select>
                 </div>
+                <label htmlFor="transaction-review-comment" className="label block">
+                  Feedback <span className="opacity-60">(optional, up to 1,000 characters)</span>
+                </label>
                 <textarea
+                  id="transaction-review-comment"
                   rows={2}
+                  maxLength={1000}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   placeholder="Share feedback on this completed transaction..."

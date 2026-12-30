@@ -130,6 +130,17 @@ html {
   scroll-behavior: smooth;
 }
 
+:where(button, [role="button"], input[type="checkbox"], input[type="radio"]) {
+  touch-action: manipulation;
+}
+
+@media (pointer: coarse) {
+  :where(button, [role="button"]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 body {
   font-family: var(--f-body);
   background: rgb(var(--paper));
@@ -637,7 +648,7 @@ button:hover > .arrow {
 }
 
 .field::placeholder {
-  color: rgb(var(--ink) / 0.36);
+  color: rgb(var(--ink) / 0.65);
 }
 
 select.field option {
@@ -825,4 +836,10 @@ select.field option {
     transition-duration: 0.001s !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Keep keyboard focus visible after component and utility styles are applied. */
+:is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid rgb(var(--accent));
+  outline-offset: 3px;
 }

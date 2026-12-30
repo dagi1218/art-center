@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu, Search, Bell, MessageSquare, X } from "lucide-react";
 
 const NAV_LINKS = [
@@ -17,6 +17,22 @@ const NAV_LINKS = [
 export function Navbar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback(() => {
+    setMobileOpen(false);
+    requestAnimationFrame(() => menuButtonRef.current?.focus());
+  }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeMenu, mobileOpen]);
 
   return (
     <>
@@ -39,6 +55,7 @@ export function Navbar() {
                   className={`px-3.5 py-2 rounded-full transition ${
                     active ? "bg-ink/10 text-accent" : "opacity-80 hover:opacity-100 hover:bg-ink/5"
                   }`}
+                  aria-current={active ? "page" : undefined}
                 >
                   {item.label}
                 </Link>
@@ -75,9 +92,12 @@ export function Navbar() {
               Join ArtCenter
             </Link>
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu"
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-navigation"
               className="lg:hidden grid w-9 h-9 place-items-center"
             >
               <Menu size={20} strokeWidth={1.6} />
@@ -87,12 +107,38 @@ export function Navbar() {
       </header>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-[80] bg-paper/95 backdrop-blur-xl p-6 flex flex-col lg:hidden">
+        <div
+          id="mobile-navigation"
+          className="fixed inset-0 z-[80] bg-paper/95 backdrop-blur-xl p-6 flex flex-col lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Site navigation"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              closeMenu();
+              return;
+            }
+            if (event.key !== "Tab") return;
+            const focusable = event.currentTarget.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            );
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last?.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first?.focus();
+            }
+          }}
+        >
           <div className="flex justify-between items-center">
             <span className="font-display text-2xl tracking-[0.14em] uppercase">ArtCenter</span>
             <button
+              ref={closeButtonRef}
               type="button"
-              onClick={() => setMobileOpen(false)}
+              onClick={closeMenu}
               aria-label="Close menu"
               className="p-2"
             >
@@ -105,7 +151,8 @@ export function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={closeMenu}
+                  aria-current={pathname === item.href ? "page" : undefined}
                   className="font-display text-4xl italic"
                 >
                   {item.label}
