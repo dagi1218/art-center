@@ -16,4 +16,18 @@ public interface AuditTrailPort {
             String newState,
             String reason
     );
+
+    /**
+     * Persists an audit record in its own transaction so a rejected security
+     * attempt remains recorded after the caller's transaction rolls back.
+     */
+    void recordCommitted(
+            UUID actorId,
+            String action,
+            String targetType,
+            String targetId,
+            String previousState,
+            String newState,
+            String reason
+    );
 }

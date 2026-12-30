@@ -352,11 +352,14 @@ public class AuctionService {
                         "Auction was not found."
                 ));
 
+        AuctionStatus previousStatus = auction.getStatus();
         auction.approve();
         artworkStatusService.transitionAuctionParticipation(auction.getArtworkId(), AuctionParticipationStatus.APPROVED,
                 "Auction listing approved.");
 
         auctionRepository.save(auction);
+        auditTrail.record(user.id(), "AUCTION_APPROVED", "AUCTION", auctionId.toString(),
+                previousStatus.name(), auction.getStatus().name(), "Auction listing approved.");
 
         return AuctionResponse.from(auction);
     }
@@ -373,11 +376,14 @@ public class AuctionService {
                         "Auction was not found."
                 ));
 
+        AuctionStatus previousStatus = auction.getStatus();
         auction.reject();
         artworkStatusService.transitionAuctionParticipation(auction.getArtworkId(), AuctionParticipationStatus.REJECTED,
                 "Auction listing rejected.");
 
         auctionRepository.save(auction);
+        auditTrail.record(user.id(), "AUCTION_REJECTED", "AUCTION", auctionId.toString(),
+                previousStatus.name(), auction.getStatus().name(), "Auction listing rejected.");
 
         return AuctionResponse.from(auction);
     }
