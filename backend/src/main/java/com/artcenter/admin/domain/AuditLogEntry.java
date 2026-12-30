@@ -19,25 +19,25 @@ public class AuditLogEntry {
     @Id
     private UUID id;
 
-    @Column(name = "actor_id")
+    @Column(name = "actor_id", updatable = false)
     private UUID actorId;
 
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, updatable = false, length = 100)
     private String action;
 
-    @Column(name = "target_type", nullable = false, length = 64)
+    @Column(name = "target_type", nullable = false, updatable = false, length = 64)
     private String targetType;
 
-    @Column(name = "target_id", nullable = false, length = 128)
+    @Column(name = "target_id", nullable = false, updatable = false, length = 128)
     private String targetId;
 
-    @Column(name = "previous_state", columnDefinition = "TEXT")
+    @Column(name = "previous_state", updatable = false, columnDefinition = "TEXT")
     private String previousState;
 
-    @Column(name = "new_state", columnDefinition = "TEXT")
+    @Column(name = "new_state", updatable = false, columnDefinition = "TEXT")
     private String newState;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(updatable = false, columnDefinition = "TEXT")
     private String reason;
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -75,6 +75,10 @@ public class AuditLogEntry {
         return id;
     }
 
+    public UUID getActorId() {
+        return actorId;
+    }
+
     public String getAction() {
         return action;
     }
@@ -85,5 +89,21 @@ public class AuditLogEntry {
 
     public String getTargetId() {
         return targetId;
+    }
+
+    public String getPreviousState() {
+        return previousState;
+    }
+
+    public String getNewState() {
+        return newState;
+    }
+
+    public String getReason() {
+        return reason;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 }
