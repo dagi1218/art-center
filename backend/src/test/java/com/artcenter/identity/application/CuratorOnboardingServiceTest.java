@@ -48,6 +48,28 @@ class CuratorOnboardingServiceTest {
     );
 
     @Test
+    void directApplicationIsPendingAndDoesNotRequireOrConsumeAnInvitation() {
+        UUID userId = UUID.randomUUID();
+        when(currentUserPort.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(
+                userId, "direct@example.com", true, true, "ACTIVE", Set.of("BUYER")
+        ));
+        when(applicationRepository.existsByApplicantIdAndStatus(userId, ApplicationStatus.PENDING)).thenReturn(false);
+        when(applicationRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        CuratorApplicationResponse response = service.submitApplication(new CuratorApplicationRequest(
+                "Independent curator documenting contemporary Ethiopian photography and archives.",
+                "Addis Archive", List.of("https://archive.example.com/exhibitions"), null
+        ));
+
+        assertThat(response.status()).isEqualTo("PENDING");
+        assertThat(response.invitationToken()).isNull();
+        verify(invitationRepository, org.mockito.Mockito.never()).findByToken(any());
+        verify(auditTrailPort).record(eq(userId), eq("CURATOR_APPLICATION_SUBMITTED"),
+                eq("curator_application"), eq(response.id().toString()), eq(null), eq("PENDING"),
+                eq("Direct curator application."));
+    }
+
+    @Test
     void submitsPendingCuratorApplicationWithLinkedInvitationAndEmitsEvent() {
         UUID userId = UUID.randomUUID();
         UUID adminId = UUID.randomUUID();
@@ -133,5 +155,27 @@ class CuratorOnboardingServiceTest {
         assertThatThrownBy(() -> service.acceptInvitation(issued.token()))
                 .isInstanceOf(DomainException.class)
                 .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("INVITATION_EMAIL_MISMATCH"));
+    }
+
+    @Test
+    void matchingInviteeCanAcceptInvitationWithoutReceivingCuratorAuthorization() {
+        UUID adminId = UUID.randomUUID();
+        UUID inviteeId = UUID.randomUUID();
+        CuratorInvitation invitation = new CuratorInvitation(
+                UUID.randomUUID(), "matching-token", "match@example.com", adminId,
+                "Exhibition lead", Instant.now().plus(5, ChronoUnit.DAYS)
+        );
+        when(currentUserPort.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(
+                inviteeId, "match@example.com", true, true, "ACTIVE", Set.of("BUYER")
+        ));
+        when(invitationRepository.findByToken("matching-token")).thenReturn(Optional.of(invitation));
+        when(invitationRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        CuratorInvitationResponse response = service.acceptInvitation("matching-token");
+
+        assertThat(response.status()).isEqualTo("ACCEPTED");
+        assertThat(invitation.getAcceptedById()).isEqualTo(inviteeId);
+        verify(auditTrailPort).record(eq(inviteeId), eq("CURATOR_INVITATION_ACCEPTED"),
+                eq("curator_invitation"), eq(invitation.getId().toString()), eq("ISSUED"), eq("ACCEPTED"), any());
     }
 }

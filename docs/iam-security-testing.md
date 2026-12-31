@@ -1,5 +1,11 @@
 # IAM Security and Integration Testing (`ART-24`)
 
+Artist application, authorization, private-draft, notification, and audit coverage is tracked in [Artist Authorization Workflow Validation](artist-authorization-validation.md), including the ART-2 lifecycle linked to this ART-24 IAM test work.
+
+Professional credential state and badge validation is tracked in [Professional Credential Status](professional-credential-status.md), including current authorization and ART-11 audit expectations.
+
+Curator applications, institutional verification, representative permissions, ART-6 enforcement, and governance denial cases are mapped in [Curator and Institutional Governance Validation](curator-institutional-governance-validation.md).
+
 This note records the Identity and Access Management verification for FR-IAM-001–006, mandatory phone verification, and UC-01. The tests exercise HTTP endpoints against a real persistence layer. They do not mock the identity services.
 
 ## How to run
@@ -44,3 +50,4 @@ These items are current platform behavior, not failing tests:
 - Cookie-authenticated mutations with a foreign `Origin` are rejected with `403`. Spring CORS currently returns that rejection before the same-origin CSRF filter writes `CSRF_ORIGIN_REJECTED`.
 - A missing `Origin` header is still allowed, matching the current CSRF filter rule for non-browser clients.
 - Google sign-in still requires real `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for a full provider round-trip. Placeholder values remain unconfigured and cannot establish a session.
+# Professional credential status validation is documented in [professional-credential-status.md](professional-credential-status.md).
