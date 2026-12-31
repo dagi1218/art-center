@@ -444,6 +444,13 @@ class DiscoverySearchIntegrationTest {
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].contentType").value("ARTWORK"))
                 .andExpect(jsonPath("$.items[0].category").value(nullValue()));
+
+        mockMvc.perform(get(SEARCH_URL)
+                        .param("q", "optional metadata fixture")
+                        .param("category", "Painting"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test

@@ -86,6 +86,17 @@ class FollowingIntegrationTest {
     }
 
     @Test
+    void anonymousRequestsCannotReadFollowingOrFeed() throws Exception {
+        mockMvc.perform(get("/api/v1/following"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        mockMvc.perform(get("/api/v1/feed"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
     void followsUnfollowsAndListsAllSupportedProfessionalProfilesIdempotently() throws Exception {
         UserAccount artist = createArtist("artist", true);
         UserAccount curator = createUser("curator");

@@ -96,6 +96,30 @@ class PythonDiscoveryClientTest {
     }
 
     @Test
+    void fetchRecommendationsReturnsEmptyForMalformedResponse() {
+        server.expect(requestTo("http://localhost:8001/v1/recommendations"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(
+                        """
+                        {"results": null}
+                        """,
+                        MediaType.APPLICATION_JSON
+                ));
+
+        Optional<List<ScoredArtworkResult>> result = client.fetchRecommendations(
+                new DiscoveryRecommendationCommand(
+                        "user-1",
+                        List.of(),
+                        List.of(new DiscoveryCandidateInput("aw-1", "Painting")),
+                        5
+                )
+        );
+
+        server.verify();
+        assertThat(result).isEmpty();
+    }
+
+    @Test
     void fetchSimilarArtworksSendsMultipartImageWithTokenAndLimit() {
         server.expect(requestTo(containsString("http://localhost:8001/v1/similarity/search?limit=6")))
                 .andExpect(method(HttpMethod.POST))
@@ -125,5 +149,22 @@ class PythonDiscoveryClientTest {
         assertThat(response.get().advisoryNotice()).isEqualTo("Visual similarity is advisory only.");
         assertThat(response.get().results()).hasSize(1);
         assertThat(response.get().results().get(0).artworkId()).isEqualTo("aw-9");
+    }
+
+    @Test
+    void fetchSimilarArtworksReturnsEmptyWhenDiscoveryServiceErrors() {
+        server.expect(requestTo(containsString("http://localhost:8001/v1/similarity/search?limit=8")))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        Optional<DiscoverySimilarityResult> response = client.fetchSimilarArtworks(
+                new byte[]{1, 2, 3},
+                "sample.png",
+                "image/png",
+                8
+        );
+
+        server.verify();
+        assertThat(response).isEmpty();
     }
 }
