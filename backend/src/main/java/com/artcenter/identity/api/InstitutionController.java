@@ -70,9 +70,15 @@ public class InstitutionController {
 
     @PostMapping("/{institutionId}/representatives")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Assign or change an institutional representative permission (ART-69, ART-62)")
-    public void setRepresentative(@PathVariable UUID institutionId,
-                                  @Valid @RequestBody InstitutionRepresentativeRequest request) {
-        institutionService.setRepresentative(institutionId, request);
+    @Operation(summary = "Assign, update, or revoke a representative permission for a verified institution (FR-GOV-005)")
+    public InstitutionRepresentativeResponse setRepresentative(@PathVariable UUID institutionId,
+                                                               @Valid @RequestBody InstitutionRepresentativeRequest request) {
+        return institutionService.setRepresentative(institutionId, request);
+    }
+
+    @GetMapping("/{institutionId}/representatives")
+    @Operation(summary = "List representative permissions for a verified institution (FR-GOV-005)")
+    public List<InstitutionRepresentativeResponse> listRepresentatives(@PathVariable UUID institutionId) {
+        return institutionService.listRepresentatives(institutionId);
     }
 }
