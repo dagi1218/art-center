@@ -38,7 +38,7 @@ public class TransactionReviewService {
         else throw new DomainException(HttpStatus.FORBIDDEN,"TRANSACTION_PARTICIPANT_REQUIRED","Only transaction participants can review one another.");
         if(reviews.existsByTransactionIdAndReviewerId(tx.getId(),reviewer))
             throw new DomainException(HttpStatus.CONFLICT,"TRANSACTION_REVIEW_ALREADY_SUBMITTED","You have already reviewed this transaction.");
-        TransactionReview review=reviews.save(TransactionReview.create(UUID.randomUUID(),tx.getId(),reviewer,reviewee,
+        TransactionReview review=reviews.save(TransactionReview.create(UUID.randomUUID(),tx.getId(),tx.getCommissionId(),reviewer,reviewee,
                 request.rating(),request.comment()));
         auditTrail.record(reviewer,"REVIEW_PUBLISHED","REVIEW",review.getId().toString(),null,
                 TransactionReview.VisibilityStatus.PUBLISHED.name(),"Eligible transaction review published immediately.");

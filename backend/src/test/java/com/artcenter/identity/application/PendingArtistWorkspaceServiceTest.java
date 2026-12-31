@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -24,6 +25,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +46,9 @@ class PendingArtistWorkspaceServiceTest {
     private PendingArtistWorkspaceService workspaceService;
 
     @Autowired
+    private ArtistApplicationReviewService reviewService;
+
+    @Autowired
     private UserAccountRepository userAccountRepository;
 
     @Autowired
@@ -53,6 +59,9 @@ class PendingArtistWorkspaceServiceTest {
 
     @Autowired
     private AuditLogRepository auditLogRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @AfterEach
     void clearSecurityContext() {
@@ -303,5 +312,57 @@ class PendingArtistWorkspaceServiceTest {
         assertThat(adminInspection.publishingAllowed()).isFalse();
         assertThat(adminInspection.application().displayName()).isEqualTo("Hanna Girma");
         assertThat(adminInspection.privateDrafts()).hasSize(1);
+    }
+
+    @Test
+    void rejectedApplicationResubmissionRetainsPriorDecisionAndPrivateDraft() {
+        UserAccount applicant = createVerifiedUser("resubmit");
+        submitPendingApplicationFor(applicant, "Original Studio");
+        var originalApplication = applicationService.getMyApplication();
+        ArtworkDraftView draft = workspaceService.createPrivateDraft(new PrivateDraftRequest(
+                "Work kept during review", "Oil", "40 x 50 cm", 2025, new BigDecimal("9000"),
+                "Painting", "Private work", "/images/artworks/art-01.jpg", true, null, null));
+
+        UserAccount admin = createVerifiedUser("reviewer");
+        grantRole(admin, "ADMIN");
+        authenticateAs(admin);
+        reviewService.decide(originalApplication.id(), "REJECT", "Add stronger portfolio evidence.");
+
+        authenticateAs(applicant);
+        var resubmitted = applicationService.resubmitApplication(new ArtistApplicationRequest(
+                "Revised Studio", "Addis Ababa", "Mixed Media", "https://revised.example.com",
+                "Revised application with expanded portfolio context and exhibition details.",
+                List.of("https://revised.example.com/work"), true, null));
+
+        assertThat(resubmitted.id()).isEqualTo(originalApplication.id());
+        assertThat(resubmitted.status()).isEqualTo("PENDING");
+        assertThat(resubmitted.displayName()).isEqualTo("Revised Studio");
+        assertThat(applicationService.getMyApplicationHistory())
+                .extracting(entry -> entry.action())
+                .containsExactly("SUBMITTED", "REJECTED", "RESUBMITTED");
+        assertThat(applicationService.getMyApplicationHistory().get(1).note())
+                .isEqualTo("Add stronger portfolio evidence.");
+        assertThat(workspaceService.getMyWorkspace().privateDrafts())
+                .extracting(ArtworkDraftView::id)
+                .containsExactly(draft.id());
+    }
+
+    @Test
+    void oldIncompleteDraftAndSubmittedApplicationRemainAvailable() {
+        UserAccount applicant = createVerifiedUser("retained");
+        submitPendingApplicationFor(applicant, "Retained Studio");
+        var submitted = applicationService.getMyApplication();
+        ArtworkDraftView draft = workspaceService.createPrivateDraft(new PrivateDraftRequest(
+                "Unfinished Study", "Charcoal", "30 x 40 cm", 2024, new BigDecimal("5000"),
+                "Drawing", "Still in progress", "/images/artworks/art-02.jpg", false, null, null));
+        Timestamp agedTimestamp = Timestamp.from(Instant.parse("2000-01-01T00:00:00Z"));
+        jdbcTemplate.update("UPDATE artist_applications SET submitted_at = ? WHERE id = ?",
+                agedTimestamp, submitted.id());
+        jdbcTemplate.update("UPDATE artworks SET created_at = ? WHERE id = ?", agedTimestamp, draft.id());
+
+        assertThat(applicationService.getMyApplication().status()).isEqualTo("PENDING");
+        assertThat(workspaceService.getMyWorkspace().privateDrafts())
+                .extracting(ArtworkDraftView::id)
+                .containsExactly(draft.id());
     }
 }

@@ -12,7 +12,6 @@ import com.artcenter.identity.domain.CuratorProfile;
 import com.artcenter.identity.infrastructure.CuratorApplicationHistoryRepository;
 import com.artcenter.identity.infrastructure.CuratorApplicationRepository;
 import com.artcenter.identity.infrastructure.CuratorProfileRepository;
-import com.artcenter.identity.infrastructure.UserRoleRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,9 +36,9 @@ public class CuratorApplicationReviewService {
     private final CuratorApplicationHistoryRepository historyRepository;
     private final CuratorProfileRepository curatorProfileRepository;
     private final RoleAssignmentService roleAssignmentService;
-    private final UserRoleRepository userRoleRepository;
     private final AuditTrailPort auditTrailPort;
     private final ApplicationEventPublisher eventPublisher;
+    private final ProfessionalCredentialBadgeService credentialBadgeService;
 
     public CuratorApplicationReviewService(
             CurrentUserPort currentUserPort,
@@ -47,18 +46,18 @@ public class CuratorApplicationReviewService {
             CuratorApplicationHistoryRepository historyRepository,
             CuratorProfileRepository curatorProfileRepository,
             RoleAssignmentService roleAssignmentService,
-            UserRoleRepository userRoleRepository,
             AuditTrailPort auditTrailPort,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            ProfessionalCredentialBadgeService credentialBadgeService
     ) {
         this.currentUserPort = currentUserPort;
         this.applicationRepository = applicationRepository;
         this.historyRepository = historyRepository;
         this.curatorProfileRepository = curatorProfileRepository;
         this.roleAssignmentService = roleAssignmentService;
-        this.userRoleRepository = userRoleRepository;
         this.auditTrailPort = auditTrailPort;
         this.eventPublisher = eventPublisher;
+        this.credentialBadgeService = credentialBadgeService;
     }
 
     @Transactional
@@ -181,10 +180,9 @@ public class CuratorApplicationReviewService {
 
     @Transactional(readOnly = true)
     public CuratorProfileResponse getPublicProfile(UUID userId) {
-        boolean hasActiveCurator = userRoleRepository.findByUserIdAndRoleType(userId, CURATOR_ROLE)
-                .map(r -> ACTIVE_STATE.equalsIgnoreCase(r.getAuthorizationState()))
-                .orElse(false);
-        if (!hasActiveCurator) {
+        List<com.artcenter.identity.api.ProfessionalCredentialBadgeResponse> badges = credentialBadgeService
+                .forUser(userId).stream().filter(badge -> "CURATOR".equals(badge.category())).toList();
+        if (badges.isEmpty()) {
             throw new DomainException(
                     HttpStatus.NOT_FOUND,
                     "CURATOR_PROFILE_NOT_FOUND",
@@ -197,7 +195,7 @@ public class CuratorApplicationReviewService {
                         "CURATOR_PROFILE_NOT_FOUND",
                         "Authorized curator profile was not found."
                 ));
-        return CuratorProfileResponse.from(profile);
+        return CuratorProfileResponse.from(profile, badges);
     }
 
     private AuthenticatedUserSummary requireAdmin() {

@@ -1,9 +1,6 @@
 package com.artcenter.identity.application;
 
-import com.artcenter.identity.domain.ApplicationStatus;
-import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
 import com.artcenter.identity.infrastructure.ArtistProfileRepository;
-import com.artcenter.identity.infrastructure.UserRoleRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,17 +12,14 @@ import java.util.UUID;
 @Component
 public class ArtistCommissionEligibilityAdapter implements ArtistCommissionEligibilityPort {
 
-    private final ArtistApplicationRepository applicationRepository;
-    private final UserRoleRepository userRoleRepository;
+    private final ProfessionalCredentialStatusPort credentialStatuses;
     private final ArtistProfileRepository artistProfileRepository;
 
     public ArtistCommissionEligibilityAdapter(
-            ArtistApplicationRepository applicationRepository,
-            UserRoleRepository userRoleRepository,
+            ProfessionalCredentialStatusPort credentialStatuses,
             ArtistProfileRepository artistProfileRepository
     ) {
-        this.applicationRepository = applicationRepository;
-        this.userRoleRepository = userRoleRepository;
+        this.credentialStatuses = credentialStatuses;
         this.artistProfileRepository = artistProfileRepository;
     }
 
@@ -35,19 +29,13 @@ public class ArtistCommissionEligibilityAdapter implements ArtistCommissionEligi
         if (artistId == null) {
             return CommissionEligibility.NOT_APPROVED;
         }
-        boolean approved = applicationRepository
-                .findByApplicantIdAndStatus(artistId, ApplicationStatus.APPROVED)
-                .isPresent();
-        if (!approved) {
+        ProfessionalCredentialStatus status = credentialStatuses.getStatus(ProfessionalAccountType.ARTIST, artistId);
+        if (!status.currentlyValid()) {
+            if ("ACTIVE".equalsIgnoreCase(status.authorizationState())
+                    && "APPROVED".equalsIgnoreCase(status.applicationStatus())) {
+                return CommissionEligibility.ROLE_INACTIVE;
+            }
             return CommissionEligibility.NOT_APPROVED;
-        }
-
-        boolean activeArtistRole = userRoleRepository
-                .findByUserIdAndRoleType(artistId, "ARTIST")
-                .map(role -> role.isActive())
-                .orElse(false);
-        if (!activeArtistRole) {
-            return CommissionEligibility.ROLE_INACTIVE;
         }
 
         boolean acceptingCommissions = artistProfileRepository

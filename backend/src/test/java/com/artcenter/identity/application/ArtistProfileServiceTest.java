@@ -8,11 +8,9 @@ import com.artcenter.identity.api.UpdateArtistProfileRequest;
 import com.artcenter.identity.domain.ApplicationStatus;
 import com.artcenter.identity.domain.ArtistApplication;
 import com.artcenter.identity.domain.ArtistProfile;
-import com.artcenter.identity.domain.UserRole;
 import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
 import com.artcenter.identity.infrastructure.ArtistProfileRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
-import com.artcenter.identity.infrastructure.UserRoleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,7 +46,7 @@ class ArtistProfileServiceTest {
     @Mock
     private UserAccountRepository userAccountRepository;
     @Mock
-    private UserRoleRepository userRoleRepository;
+    private ProfessionalCredentialStatusPort credentialStatuses;
     @Mock
     private AuditTrailPort auditTrailPort;
     @Mock
@@ -63,7 +61,7 @@ class ArtistProfileServiceTest {
                 profileRepository,
                 applicationRepository,
                 userAccountRepository,
-                userRoleRepository,
+                credentialStatuses,
                 auditTrailPort,
                 credentialBadgeService
         );
@@ -90,7 +88,8 @@ class ArtistProfileServiceTest {
     @Test
     void publicProfileReturns404WhenUserIsNotApprovedArtist() {
         UUID applicantId = UUID.randomUUID();
-        when(userRoleRepository.findByUserIdAndRoleType(applicantId, "ARTIST")).thenReturn(Optional.empty());
+        when(credentialStatuses.getStatus(ProfessionalAccountType.ARTIST, applicantId))
+                .thenReturn(invalidArtistStatus());
 
         DomainException ex = assertThrows(DomainException.class, () -> service.getPublicProfile(applicantId));
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
@@ -99,8 +98,8 @@ class ArtistProfileServiceTest {
     @Test
     void publicProfileSeedsFromApprovedApplicationWhenNoCustomProfileSaved() {
         UUID artistId = UUID.randomUUID();
-        when(userRoleRepository.findByUserIdAndRoleType(artistId, "ARTIST"))
-                .thenReturn(Optional.of(new UserRole(UUID.randomUUID(), artistId, "ARTIST", "ACTIVE")));
+        when(credentialStatuses.getStatus(ProfessionalAccountType.ARTIST, artistId))
+                .thenReturn(validArtistStatus());
         when(profileRepository.findById(artistId)).thenReturn(Optional.empty());
 
         ArtistApplication approvedApp = new ArtistApplication(
@@ -138,8 +137,8 @@ class ArtistProfileServiceTest {
         );
         privateProfile.updateDetails(null, null, null, null, null, null, null, null, "PRIVATE");
 
-        when(userRoleRepository.findByUserIdAndRoleType(artistId, "ARTIST"))
-                .thenReturn(Optional.of(new UserRole(UUID.randomUUID(), artistId, "ARTIST", "ACTIVE")));
+        when(credentialStatuses.getStatus(ProfessionalAccountType.ARTIST, artistId))
+                .thenReturn(validArtistStatus());
         when(profileRepository.findById(artistId)).thenReturn(Optional.of(privateProfile));
         when(currentUserPort.findCurrentUser()).thenReturn(Optional.empty());
 
@@ -163,6 +162,9 @@ class ArtistProfileServiceTest {
         when(currentUserPort.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(
                 artistId, "meron@example.com", true, true, "ACTIVE", Set.of("BUYER", "ARTIST")
         ));
+        when(credentialStatuses.getStatus(ProfessionalAccountType.ARTIST, artistId))
+                .thenReturn(validArtistStatus());
+        when(credentialBadgeService.forUser(artistId)).thenReturn(List.of());
         when(profileRepository.findById(artistId)).thenReturn(Optional.of(existing));
         when(profileRepository.save(any(ArtistProfile.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -224,6 +226,8 @@ class ArtistProfileServiceTest {
         when(currentUserPort.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(
                 artistId, "artist@example.com", true, true, "ACTIVE", Set.of("ARTIST")
         ));
+        when(credentialStatuses.getStatus(ProfessionalAccountType.ARTIST, artistId))
+                .thenReturn(validArtistStatus());
         when(profileRepository.findById(artistId)).thenReturn(Optional.of(new ArtistProfile(
                 artistId, "Artist", null, null, null, null, null, List.of(), List.of()
         )));
@@ -237,5 +241,15 @@ class ArtistProfileServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         assertEquals("INVALID_URL", ex.getCode());
+    }
+
+    private ProfessionalCredentialStatus validArtistStatus() {
+        return new ProfessionalCredentialStatus(ProfessionalAccountType.ARTIST,
+                CredentialState.APPROVED, "APPROVED", "ACTIVE", true);
+    }
+
+    private ProfessionalCredentialStatus invalidArtistStatus() {
+        return new ProfessionalCredentialStatus(ProfessionalAccountType.ARTIST,
+                CredentialState.SUSPENDED, "APPROVED", "SUSPENDED", false);
     }
 }

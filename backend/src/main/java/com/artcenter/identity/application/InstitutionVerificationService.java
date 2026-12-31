@@ -64,10 +64,10 @@ public class InstitutionVerificationService {
         AuthenticatedUserSummary user = currentUserPort.requireCurrentUser();
         Institution institution = requireInstitution(institutionId);
 
-        boolean canSubmit = user.hasRole("ADMIN") || representativeRepository
+        boolean canSubmit = user.hasRole("ADMIN") || (user.hasRole("INSTITUTION_REP") && representativeRepository
                 .findByInstitutionIdAndUserIdAndStatus(institutionId, user.id(), "ACTIVE")
                 .map(InstitutionRepresentative::canEditProfile)
-                .orElse(false);
+                .orElse(false));
         if (!canSubmit) {
             throw new DomainException(
                     HttpStatus.FORBIDDEN,

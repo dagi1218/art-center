@@ -182,6 +182,71 @@ class IamAuthorizationLifecycleIntegrationTest {
     }
 
     @Test
+    void rejectedArtistApplicationRequiresReasonAndCanBeResubmittedWithoutGrantingPrivileges() throws Exception {
+        String email = IamIntegrationSupport.uniqueEmail("artist-rejection");
+        registerAndActivate(email, IamIntegrationSupport.uniquePhone());
+        Cookie applicant = IamIntegrationSupport.loginCookie(mockMvc, email);
+        MvcResult application = mockMvc.perform(post("/api/v1/onboarding/artist/apply")
+                        .cookie(applicant)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(artistApplicationJson()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andReturn();
+        String applicationId = application.getResponse().getContentAsString()
+                .replaceAll("(?s).*\"id\"\\s*:\\s*\"([^\"]+)\".*", "$1");
+
+        String adminEmail = IamIntegrationSupport.uniqueEmail("artist-rejection-admin");
+        IamIntegrationSupport.createActiveUser(
+                userAccountRepository, userRoleRepository, passwordEncoder, adminEmail, "ADMIN");
+        Cookie admin = IamIntegrationSupport.loginCookie(mockMvc, adminEmail);
+
+        mockMvc.perform(post("/api/v1/admin/applications/" + applicationId + "/decision")
+                        .cookie(applicant)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"REJECT\",\"reason\":\"Please add portfolio evidence.\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/admin/applications/" + applicationId + "/decision")
+                        .cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"REJECT\",\"reason\":\"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REJECTION_REASON_REQUIRED"));
+        mockMvc.perform(post("/api/v1/admin/applications/" + applicationId + "/decision")
+                        .cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"REJECT\",\"reason\":\"Please add portfolio evidence.\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        mockMvc.perform(get("/api/v1/auth/me").cookie(applicant))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles", containsInAnyOrder("BUYER")));
+        mockMvc.perform(post("/api/v1/artworks")
+                        .cookie(applicant)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(artworkBody()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ARTIST_APPROVAL_REQUIRED"));
+
+        mockMvc.perform(post("/api/v1/onboarding/artist/application/resubmit")
+                        .cookie(applicant)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(artistApplicationJson()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(applicationId))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        mockMvc.perform(get("/api/v1/onboarding/artist/application/history").cookie(applicant))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].action").value("REJECTED"))
+                .andExpect(jsonPath("$[1].note").value("Please add portfolio evidence."))
+                .andExpect(jsonPath("$[2].action").value("RESUBMITTED"));
+        mockMvc.perform(get("/api/v1/auth/me").cookie(applicant))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles", containsInAnyOrder("BUYER")));
+    }
+
+    @Test
     void curatorApplicationAndInstitutionCreationStayUnauthorizedUntilApproval() throws Exception {
         String email = IamIntegrationSupport.uniqueEmail("gov-contract");
         String phone = IamIntegrationSupport.uniquePhone();
@@ -225,7 +290,7 @@ class IamAuthorizationLifecycleIntegrationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/auth/me").cookie(caller))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.roles", containsInAnyOrder("BUYER", "CURATOR")));
+                .andExpect(jsonPath("$.roles", containsInAnyOrder("BUYER", "CURATOR", "INSTITUTION_REP")));
     }
 
     @Test

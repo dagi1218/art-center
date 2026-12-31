@@ -1,51 +1,55 @@
 package com.artcenter.identity.application;
 
-import com.artcenter.identity.domain.*;
-import com.artcenter.identity.infrastructure.*;
+import com.artcenter.identity.domain.UserAccount;
+import com.artcenter.identity.infrastructure.UserAccountRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import java.util.*;
+
+import java.util.Optional;
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ProfessionalCredentialBadgeServiceTest {
     @Mock UserAccountRepository accounts;
-    @Mock UserRoleRepository roles;
-    @Mock ArtistApplicationRepository artistApplications;
-    @Mock CuratorApplicationRepository curatorApplications;
-    @InjectMocks ProfessionalCredentialBadgeService service;
+    @Mock ProfessionalCredentialStatusPort statuses;
 
-    @Test void returnsDistinctBadgesOnlyForActiveApprovedCredentials() {
-        UUID id=UUID.randomUUID();
-        when(accounts.findById(id)).thenReturn(Optional.of(new UserAccount(id,"person@example.com",null,"A","B",true,true,"ACTIVE")));
-        when(roles.findByUserIdAndRoleType(id,"ARTIST")).thenReturn(Optional.of(new UserRole(UUID.randomUUID(),id,"ARTIST","ACTIVE")));
-        when(roles.findByUserIdAndRoleType(id,"CURATOR")).thenReturn(Optional.of(new UserRole(UUID.randomUUID(),id,"CURATOR","ACTIVE")));
-        ArtistApplication artist=new ArtistApplication(UUID.randomUUID(),id,"A B","Addis","Oil","https://a.example",
-                List.of(),"Bio",true,null); artist.approve(UUID.randomUUID(),"Approved");
-        CuratorApplication curator=mock(CuratorApplication.class); when(curator.getStatus()).thenReturn(ApplicationStatus.APPROVED);
-        when(artistApplications.findTopByApplicantIdOrderBySubmittedAtDesc(id)).thenReturn(Optional.of(artist));
-        when(curatorApplications.findTopByApplicantIdOrderBySubmittedAtDesc(id)).thenReturn(Optional.of(curator));
-        var badges=service.forUser(id);
-        assertThat(badges).extracting("category").containsExactly("ARTIST","CURATOR");
-        assertThat(badges).allSatisfy(b->assertThat(b.scope()).contains("does not verify artwork authenticity"));
+    @Test
+    void displaysOnlyCurrentlyValidCredentialsAndCarriesTheBadgeScope() {
+        UUID id = UUID.randomUUID();
+        when(accounts.findById(id)).thenReturn(Optional.of(
+                new UserAccount(id, "person@example.com", null, "A", "B", true, true, "ACTIVE")));
+        when(statuses.getStatus(ProfessionalAccountType.ARTIST, id)).thenReturn(status(
+                ProfessionalAccountType.ARTIST, CredentialState.APPROVED, true));
+        when(statuses.getStatus(ProfessionalAccountType.CURATOR, id)).thenReturn(status(
+                ProfessionalAccountType.CURATOR, CredentialState.SUSPENDED, false));
+
+        var badges = new ProfessionalCredentialBadgeService(accounts, statuses).forUser(id);
+
+        assertThat(badges).extracting("category").containsExactly("ARTIST");
+        assertThat(badges.getFirst().scope())
+                .contains("does not verify artwork authenticity")
+                .contains("transaction reliability");
     }
-    @Test void suspendedRoleAndRejectedLatestApplicationHideBadges() {
-        UUID id=UUID.randomUUID();
-        when(accounts.findById(id)).thenReturn(Optional.of(new UserAccount(id,"person@example.com",null,"A","B",true,true,"ACTIVE")));
-        when(roles.findByUserIdAndRoleType(id,"ARTIST")).thenReturn(Optional.of(new UserRole(UUID.randomUUID(),id,"ARTIST","SUSPENDED")));
-        when(roles.findByUserIdAndRoleType(id,"CURATOR")).thenReturn(Optional.of(new UserRole(UUID.randomUUID(),id,"CURATOR","ACTIVE")));
-        CuratorApplication rejected=mock(CuratorApplication.class); when(rejected.getStatus()).thenReturn(ApplicationStatus.REJECTED);
-        when(curatorApplications.findTopByApplicantIdOrderBySubmittedAtDesc(id)).thenReturn(Optional.of(rejected));
-        assertThat(service.forUser(id)).isEmpty();
+
+    @Test
+    void inactiveOrUnverifiedAccountsReceiveNoBadges() {
+        UUID id = UUID.randomUUID();
+        when(accounts.findById(id)).thenReturn(Optional.of(
+                new UserAccount(id, "person@example.com", null, "A", "B", false, true, "ACTIVE")));
+
+        assertThat(new ProfessionalCredentialBadgeService(accounts, statuses).forUser(id)).isEmpty();
     }
-    @Test void inactiveAccountHasNoProfessionalBadges() {
-        UUID id=UUID.randomUUID();
-        when(accounts.findById(id)).thenReturn(Optional.of(new UserAccount(id,"person@example.com",null,"A","B",true,true,"SUSPENDED")));
-        assertThat(service.forUser(id)).isEmpty();
-        verifyNoInteractions(roles,artistApplications,curatorApplications);
+
+    private ProfessionalCredentialStatus status(
+            ProfessionalAccountType type,
+            CredentialState state,
+            boolean valid
+    ) {
+        return new ProfessionalCredentialStatus(type, state, state.name(), state.name(), valid);
     }
 }

@@ -7,6 +7,7 @@ import com.artcenter.identity.application.UserDisplayNameLookupPort;
 import com.artcenter.sales.application.CommercialTransactionLookupPort;
 import com.artcenter.sales.domain.CommercialTransaction;
 import com.artcenter.trust.api.CreateReviewRequest;
+import com.artcenter.trust.api.ReviewResponse;
 import com.artcenter.trust.domain.TransactionReview;
 import com.artcenter.trust.infrastructure.TransactionReviewRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ class TransactionReviewServiceTest {
         when(reviews.save(any())).thenAnswer(invocation->invocation.getArgument(0));
         var response=service.submit(new CreateReviewRequest(transactionId,5,null));
         assertThat(response.transactionId()).isEqualTo(transactionId);
+        assertThat(response.commissionId()).isNull();
         assertThat(response.reviewerId()).isEqualTo(buyer);
         assertThat(response.revieweeId()).isEqualTo(artist);
         assertThat(response.rating()).isEqualTo(5);
@@ -53,6 +55,23 @@ class TransactionReviewServiceTest {
         assertThat(response.publishedAt()).isNotNull();
         verify(auditTrail).record(buyer,"REVIEW_PUBLISHED","REVIEW",response.id().toString(),null,"PUBLISHED",
                 "Eligible transaction review published immediately.");
+    }
+    @Test void commissionReviewKeepsTheCommissionContext() {
+        UUID commissionId=UUID.randomUUID();
+        transaction=CommercialTransaction.create(transactionId,CommercialTransaction.SourceType.COMMISSION,
+                commissionId,buyer,artist,null,commissionId,"Custom portrait",null,null,null);
+        transaction.confirm(buyer,Instant.parse("2026-12-27T10:00:00Z"));
+        transaction.confirm(artist,Instant.parse("2026-12-27T10:00:00Z"));
+        when(transactions.findByIdForUpdate(transactionId)).thenReturn(Optional.of(transaction));
+        when(users.requireCurrentUser()).thenReturn(user(buyer));
+        when(reviews.existsByTransactionIdAndReviewerId(transactionId,buyer)).thenReturn(false);
+        when(reviews.save(any())).thenAnswer(invocation->invocation.getArgument(0));
+
+        ReviewResponse response=service.submit(new CreateReviewRequest(transactionId,5,"Great collaboration"));
+
+        assertThat(response.transactionId()).isEqualTo(transactionId);
+        assertThat(response.commissionId()).isEqualTo(commissionId);
+        verify(reviews).save(argThat(review -> commissionId.equals(review.getCommissionId())));
     }
     @Test void incompleteTransactionCannotBeReviewed() {
         when(transactions.findByIdForUpdate(transactionId)).thenReturn(Optional.of(transaction));

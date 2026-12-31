@@ -3,6 +3,8 @@ package com.artcenter.nfr;
 import com.artcenter.admin.domain.AuditLogEntry;
 import com.artcenter.admin.infrastructure.AuditLogRepository;
 import com.artcenter.identity.domain.ArtistProfile;
+import com.artcenter.identity.domain.ArtistApplication;
+import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
 import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.ArtistProfileRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
@@ -49,6 +51,9 @@ class NfrPrivacyAuditIntegrationTest {
     private ArtistProfileRepository artistProfileRepository;
 
     @Autowired
+    private ArtistApplicationRepository artistApplicationRepository;
+
+    @Autowired
     private CommissionRequestRepository commissionRequestRepository;
 
     @Autowired
@@ -66,6 +71,11 @@ class NfrPrivacyAuditIntegrationTest {
                 NfrIntegrationSupport.uniqueEmail("nfr-public-artist"),
                 "ARTIST"
         );
+        ArtistApplication application = new ArtistApplication(
+                UUID.randomUUID(), artist.getId(), "NFR Public Artist", "Addis Ababa", "Oil",
+                null, List.of(), "Approved public artist profile for NFR testing.", true, null);
+        application.approve(UUID.randomUUID(), "Approved for NFR testing.");
+        artistApplicationRepository.save(application);
         artistProfileRepository.save(new ArtistProfile(
                 artist.getId(),
                 "NFR Public Artist",

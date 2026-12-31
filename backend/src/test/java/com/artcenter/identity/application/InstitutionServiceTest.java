@@ -3,11 +3,15 @@ package com.artcenter.identity.application;
 import com.artcenter.admin.infrastructure.AuditLogRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.api.InstitutionProfileResponse;
+import com.artcenter.identity.api.InstitutionRepresentativeRequest;
 import com.artcenter.identity.api.InstitutionRequest;
+import com.artcenter.identity.domain.Institution;
 import com.artcenter.identity.domain.RepresentativeScope;
 import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.InstitutionRepresentativeRepository;
+import com.artcenter.identity.infrastructure.InstitutionRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
+import com.artcenter.identity.infrastructure.UserRoleRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +41,15 @@ class InstitutionServiceTest {
 
     @Autowired
     private InstitutionRepresentativeRepository representativeRepository;
+
+    @Autowired
+    private InstitutionRepository institutionRepository;
+
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    @Autowired
+    private RoleAssignmentService roleAssignmentService;
 
     @Autowired
     private AuditLogRepository auditLogRepository;
@@ -216,5 +229,151 @@ class InstitutionServiceTest {
                     assertThat(de.getStatus()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(de.getCode()).isEqualTo("INSTITUTION_ALREADY_EXISTS");
                 });
+    }
+
+    @Test
+    void verifiedInstitutionManagerCanAddModifyListAndRevokeMultipleRepresentatives() {
+        UserAccount manager = createUser("manager", true);
+        authenticateAs(manager);
+        InstitutionProfileResponse created = institutionService.createInstitution(new InstitutionRequest(
+                "Verified Multi Rep Gallery", "GALLERY", "Addis Ababa",
+                "Institution for testing representative permissions and scoped actions.", null));
+        assertThat(created.canManageRepresentatives()).isFalse();
+        verifyInstitution(created.id());
+        assertThat(institutionService.getInstitution(created.id()).canManageRepresentatives()).isTrue();
+        UserAccount delegate = createUser("delegate", true);
+        UserAccount viewer = createUser("viewer", true);
+
+        var assignedDelegate = institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(delegate.getId(), "CURATOR_DELEGATE", "ACTIVE"));
+        var assignedViewer = institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(viewer.getId(), "VIEWER", "ACTIVE"));
+
+        assertThat(assignedDelegate.permissionScope()).isEqualTo("CURATOR_DELEGATE");
+        assertThat(assignedViewer.permissionScope()).isEqualTo("VIEWER");
+        assertThat(userRoleRepository.findByUserIdAndRoleType(delegate.getId(), "INSTITUTION_REP"))
+                .isPresent().get().satisfies(role -> assertThat(role.isActive()).isTrue());
+
+        var modified = institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(delegate.getId(), "VIEWER", "ACTIVE"));
+        var revoked = institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(viewer.getId(), "VIEWER", "REVOKED"));
+        assertThat(modified.permissionScope()).isEqualTo("VIEWER");
+        assertThat(revoked.status()).isEqualTo("REVOKED");
+        assertThat(institutionService.listRepresentatives(created.id()))
+                .extracting(rep -> rep.userId())
+                .containsExactly(manager.getId(), delegate.getId(), viewer.getId());
+        assertThat(institutionService.listRepresentatives(created.id()))
+                .extracting(rep -> rep.status())
+                .containsExactly("ACTIVE", "ACTIVE", "REVOKED");
+        assertThat(auditLogRepository.findAll())
+                .extracting("action")
+                .contains("INSTITUTION_REPRESENTATIVE_PERMISSION_CHANGED");
+
+        authenticateAs(viewer);
+        assertThatThrownBy(() -> institutionService.updateInstitution(created.id(), new InstitutionRequest(
+                "Unauthorized Viewer Edit", "GALLERY", "Addis Ababa",
+                "A viewer must not change institution profile fields or representative access.", null)))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("INSTITUTION_FORBIDDEN"));
+        assertThatThrownBy(() -> institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(UUID.randomUUID(), "VIEWER", "ACTIVE")))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("INSTITUTION_FORBIDDEN"));
+    }
+
+    @Test
+    void unverifiedInstitutionCannotAssignOrListRepresentatives() {
+        UserAccount manager = createUser("unverified-manager", true);
+        authenticateAs(manager);
+        InstitutionProfileResponse created = institutionService.createInstitution(new InstitutionRequest(
+                "Unverified Rep Gallery", "GALLERY", "Addis Ababa",
+                "An unverified institution cannot manage representative permissions yet.", null));
+        UserAccount delegate = createUser("unverified-delegate", true);
+
+        assertThatThrownBy(() -> institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(delegate.getId(), "VIEWER", "ACTIVE")))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("INSTITUTION_NOT_VERIFIED"));
+        assertThatThrownBy(() -> institutionService.listRepresentatives(created.id()))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("INSTITUTION_NOT_VERIFIED"));
+        assertThat(representativeRepository.findByInstitutionIdAndUserId(created.id(), delegate.getId())).isEmpty();
+    }
+
+    @Test
+    void institutionMustRetainAtLeastOneActiveManager() {
+        UserAccount manager = createUser("last-manager", true);
+        authenticateAs(manager);
+        InstitutionProfileResponse created = institutionService.createInstitution(new InstitutionRequest(
+                "Single Manager Gallery", "GALLERY", "Addis Ababa",
+                "An institution that must keep one active manager at all times.", null));
+        verifyInstitution(created.id());
+
+        assertThatThrownBy(() -> institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(manager.getId(), "MANAGER", "REVOKED")))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> {
+                    DomainException domainException = (DomainException) ex;
+                    assertThat(domainException.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(domainException.getCode()).isEqualTo("LAST_INSTITUTION_MANAGER_REQUIRED");
+                });
+    }
+
+    @Test
+    void globallySuspendedRepresentativeCannotUseStaleInstitutionMembership() {
+        UserAccount manager = createUser("suspended-rep", true);
+        authenticateAs(manager);
+        InstitutionProfileResponse created = institutionService.createInstitution(new InstitutionRequest(
+                "Suspended Permission Gallery", "GALLERY", "Addis Ababa",
+                "Institution tests current global authorization on each privileged action.", null));
+        verifyInstitution(created.id());
+        roleAssignmentService.assignRole(manager.getId(), "INSTITUTION_REP", "SUSPENDED", manager.getId(),
+                "Representative authorization suspended by an administrator.");
+
+        assertThat(institutionService.listMyInstitutions()).isEmpty();
+        assertThatThrownBy(() -> institutionService.listRepresentatives(created.id()))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("INSTITUTION_FORBIDDEN"));
+        assertThatThrownBy(() -> institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(UUID.randomUUID(), "VIEWER", "ACTIVE")))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("INSTITUTION_FORBIDDEN"));
+        assertThatThrownBy(() -> institutionService.updateInstitution(created.id(), new InstitutionRequest(
+                "Stale Authority Edit", "GALLERY", "Addis Ababa",
+                "A globally suspended representative cannot use stale membership authorization.", null)))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).getCode()).isEqualTo("INSTITUTION_FORBIDDEN"));
+    }
+
+    @Test
+    void managerCannotOverrideAdministratorSuspensionWhenAddingRepresentative() {
+        UserAccount manager = createUser("manager-for-suspended", true);
+        authenticateAs(manager);
+        InstitutionProfileResponse created = institutionService.createInstitution(new InstitutionRequest(
+                "Suspended Candidate Gallery", "GALLERY", "Addis Ababa",
+                "A manager cannot override an administrator's suspended representative role.", null));
+        verifyInstitution(created.id());
+        UserAccount suspendedCandidate = createUser("suspended-candidate", true);
+        roleAssignmentService.assignRole(suspendedCandidate.getId(), "INSTITUTION_REP", "SUSPENDED",
+                manager.getId(), "Suspended by platform administrator.");
+
+        assertThatThrownBy(() -> institutionService.setRepresentative(created.id(),
+                new InstitutionRepresentativeRequest(suspendedCandidate.getId(), "VIEWER", "ACTIVE")))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> {
+                    DomainException domainException = (DomainException) ex;
+                    assertThat(domainException.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(domainException.getCode()).isEqualTo("INSTITUTION_REP_ROLE_INACTIVE");
+                });
+        assertThat(representativeRepository.findByInstitutionIdAndUserId(created.id(), suspendedCandidate.getId()))
+                .isEmpty();
+    }
+
+    private void verifyInstitution(UUID institutionId) {
+        Institution institution = institutionRepository.findById(institutionId).orElseThrow();
+        institution.submitVerification(java.util.List.of("https://example.com/registration.pdf"), "Documents supplied.");
+        institution.approveVerification(UUID.randomUUID(), "Verification complete.");
+        institutionRepository.save(institution);
     }
 }

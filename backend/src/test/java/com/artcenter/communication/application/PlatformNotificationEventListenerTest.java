@@ -3,8 +3,13 @@ package com.artcenter.communication.application;
 
 import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.identity.application.ArtistApplicationSubmittedEvent;
+import com.artcenter.identity.application.ArtistApplicationDecisionEvent;
 import com.artcenter.identity.application.ArtistInvitationAcceptedEvent;
 import com.artcenter.identity.application.ArtistInvitationIssuedEvent;
+import com.artcenter.identity.application.ArtistReinstatementDecisionEvent;
+import com.artcenter.identity.application.ArtistReinstatementSubmittedEvent;
+import com.artcenter.identity.application.RoleAuthorizationChangedEvent;
+import com.artcenter.identity.domain.ApplicationStatus;
 import com.artcenter.identity.application.UserLookupPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -105,6 +110,37 @@ class PlatformNotificationEventListenerTest {
         ));
 
         verify(notificationGenerationPort, times(3)).generate(any());
+        verifyNoInteractions(failureTrackingService);
+    }
+
+    @Test
+    void artistDecisionAndAuthorizationLifecycleEventsNotifyTheApplicantSafely() {
+        UUID artistId = UUID.randomUUID();
+        UUID applicationId = UUID.randomUUID();
+        UUID reinstatementId = UUID.randomUUID();
+        Instant occurredAt = Instant.parse("2026-12-30T10:00:00Z");
+
+        listener.onArtistApplicationDecision(new ArtistApplicationDecisionEvent(
+                applicationId, artistId, UUID.randomUUID(), "Studio", ApplicationStatus.REJECTED,
+                "Add stronger portfolio evidence.", occurredAt));
+        listener.onRoleAuthorizationChanged(new RoleAuthorizationChangedEvent(
+                artistId, "ARTIST", "SUSPEND", "ACTIVE", "SUSPENDED", UUID.randomUUID(),
+                "Policy review.", occurredAt));
+        listener.onArtistReinstatementSubmitted(new ArtistReinstatementSubmittedEvent(
+                reinstatementId, artistId, occurredAt));
+        listener.onArtistReinstatementDecision(new ArtistReinstatementDecisionEvent(
+                reinstatementId, artistId, UUID.randomUUID(), ApplicationStatus.APPROVED,
+                "Evidence reviewed.", occurredAt));
+
+        ArgumentCaptor<GenerateNotificationCommand> captor =
+                ArgumentCaptor.forClass(GenerateNotificationCommand.class);
+        verify(notificationGenerationPort, times(4)).generate(captor.capture());
+        assertThat(captor.getAllValues()).extracting(GenerateNotificationCommand::recipientId)
+                .containsOnly(artistId);
+        assertThat(captor.getAllValues()).extracting(GenerateNotificationCommand::sourceEventType)
+                .containsExactly("ARTIST_APPLICATION_REJECTED", "ROLE_AUTHORIZATION_SUSPEND",
+                        "ARTIST_REINSTATEMENT_SUBMITTED", "ARTIST_REINSTATEMENT_APPROVED");
+        assertThat(captor.getAllValues().get(0).body()).contains("Add stronger portfolio evidence.");
         verifyNoInteractions(failureTrackingService);
     }
 

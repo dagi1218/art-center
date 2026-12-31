@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import { InstitutionVerificationSubmit } from "./InstitutionVerificationSubmit";
+import { InstitutionRepresentativesManager } from "./InstitutionRepresentativesManager";
 import type {
   InstitutionProfile,
   InstitutionRequest,
@@ -492,6 +493,9 @@ export function InstitutionProfilesPanel() {
                         institutionId={profile.id}
                         onSubmitted={refreshInstitutions}
                       />
+                    ) : null}
+                    {profile.canManageRepresentatives && profile.verificationStatus === "VERIFIED" ? (
+                      <InstitutionRepresentativesManager institutionId={profile.id} />
                     ) : null}
                   </article>
                 ))}
