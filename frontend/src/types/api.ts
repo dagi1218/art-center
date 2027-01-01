@@ -5,6 +5,33 @@ export interface HealthStatusResponse {
   discoveryStatus: string;
 }
 
+export interface ReviewResponse {
+  id: string;
+  transactionId: string;
+  commissionId?: string | null;
+  reviewerId: string;
+  revieweeId: string;
+  authorDisplayName: string;
+  rating: number;
+  comment?: string | null;
+  visibilityStatus: "PUBLISHED" | "HIDDEN";
+  publishedAt: string;
+  hiddenAt?: string | null;
+  createdAt: string;
+}
+
+export type InstitutionRepresentativeScope = "MANAGER" | "CURATOR_DELEGATE" | "VIEWER";
+export type InstitutionRepresentativeStatus = "ACTIVE" | "REVOKED";
+
+export interface InstitutionRepresentative {
+  institutionId: string;
+  userId: string;
+  permissionScope: InstitutionRepresentativeScope;
+  status: InstitutionRepresentativeStatus;
+  assignedById?: string | null;
+  assignedAt: string;
+}
+
 export interface ArtworkSummary {
   id: string;
   title: string;
@@ -267,6 +294,7 @@ export interface InstitutionProfile {
   verificationStatus: VerificationStatus;
   verifiedPrivilegesEnabled: boolean;
   canManage: boolean;
+  canManageRepresentatives: boolean;
   createdById: string;
   createdAt: string;
   updatedAt: string;

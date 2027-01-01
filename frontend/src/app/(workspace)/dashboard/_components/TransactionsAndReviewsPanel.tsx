@@ -8,6 +8,7 @@ import { GlassCard, StatusBanner } from "@/components/ui";
 interface CommercialTransaction {
   id: string;
   sourceType: string;
+  commissionId?: string | null;
   artworkId?: string | null;
   status: string;
   paymentAmountEtb?: number | null;
@@ -119,6 +120,9 @@ export function TransactionsAndReviewsPanel() {
               Buyer confirmed: {tx.buyerConfirmedAt ? "Yes" : "Pending"} · Artist confirmed:{" "}
               {tx.artistConfirmedAt ? "Yes" : "Pending"}
             </p>
+            {tx.sourceType === "COMMISSION" && (
+              <p className="text-xs opacity-70">Custom commission · {tx.commissionId}</p>
+            )}
             {tx.status !== "COMPLETED" ? (
               <>
                 <p className="text-sm opacity-80">
@@ -135,7 +139,14 @@ export function TransactionsAndReviewsPanel() {
               </>
             ) : (
               <div className="pt-3 border-t rule space-y-3">
-                <p className="label text-accent">Submit transaction review</p>
+                <p className="label text-accent">
+                  {tx.sourceType === "COMMISSION" ? "Review this completed custom commission" : "Submit transaction review"}
+                </p>
+                {tx.sourceType === "COMMISSION" && (
+                  <p className="text-xs opacity-70">
+                    This review describes the commission transaction and does not authenticate the artwork.
+                  </p>
+                )}
                 <div className="flex items-center gap-3 text-sm">
                   <label htmlFor="tx-rating">Rating</label>
                   <select

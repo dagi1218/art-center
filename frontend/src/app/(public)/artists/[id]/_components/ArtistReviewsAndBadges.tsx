@@ -15,6 +15,7 @@ interface CredentialBadge {
 
 interface ReviewItem {
   id: string;
+  commissionId?: string | null;
   authorDisplayName: string;
   rating: number;
   comment?: string | null;
@@ -97,7 +98,7 @@ export function ArtistReviewsAndBadges({ artistId }: { artistId: string }) {
 
       <GlassCard className="p-6 md:p-8 space-y-4">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="font-display text-3xl">Verified collector reviews</h2>
+          <h2 className="font-display text-3xl">Transaction reviews</h2>
           <span className="label opacity-70">{reviewsQuery.data?.totalElements ?? 0} published</span>
         </div>
         {reviewsQuery.isLoading ? (
@@ -119,6 +120,9 @@ export function ArtistReviewsAndBadges({ artistId }: { artistId: string }) {
                 </div>
                 {review.comment ? (
                   <p className="text-sm opacity-80 leading-relaxed">{review.comment}</p>
+                ) : null}
+                {review.commissionId ? (
+                  <p className="text-xs opacity-60">Completed custom commission · {review.commissionId}</p>
                 ) : null}
                 <p className="text-xs opacity-55">
                   {new Date(review.publishedAt).toLocaleDateString()}

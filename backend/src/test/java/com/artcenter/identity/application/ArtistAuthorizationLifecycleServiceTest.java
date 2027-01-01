@@ -107,6 +107,26 @@ class ArtistAuthorizationLifecycleServiceTest {
     }
 
     @Test
+    void revokeArtistRole_updatesRoleOnly_andPreservesGeneralAccountStatus() {
+        when(currentUserPort.requireCurrentUser()).thenReturn(adminUser);
+        UserAccount account = new UserAccount(artistId, "artist@artcenter.test", "+251911000001", "Test", "Artist", true, true, "ACTIVE");
+        UserRole role = new UserRole(UUID.randomUUID(), artistId, "ARTIST", "ACTIVE");
+        when(userAccountRepository.findById(artistId)).thenReturn(Optional.of(account));
+        when(userRoleRepository.findByUserIdAndRoleType(artistId, "ARTIST")).thenReturn(Optional.of(role));
+
+        var response = service.applyRoleAction(
+                artistId,
+                new RoleActionRequest("ARTIST", "REVOKE", "Permanent authorization revocation."));
+
+        assertEquals("REVOKED", role.getAuthorizationState());
+        assertEquals("ACTIVE", account.getAccountStatus());
+        assertEquals("ACTIVE", response.accountStatus());
+        verify(userRoleRepository).save(role);
+        verify(auditTrailPort).record(eq(adminId), eq("ROLE_AUTHORIZATION_REVOKE"), eq("USER_ROLE"),
+                eq(artistId + ":ARTIST"), eq("ACTIVE"), eq("REVOKED"), any());
+    }
+
+    @Test
     void revokeArtistRole_blocksSubsequentReinstatement() {
         when(currentUserPort.requireCurrentUser()).thenReturn(adminUser);
         UserAccount account = new UserAccount(artistId, "artist@artcenter.test", "+251911000001", "Test", "Artist", true, true, "ACTIVE");
@@ -204,5 +224,18 @@ class ArtistAuthorizationLifecycleServiceTest {
         assertEquals("REINSTATE_REJECTED", captor.getValue().getAction());
         assertEquals("SUSPENDED", captor.getValue().getNewState());
         verify(eventPublisher).publishEvent(any(ArtistReinstatementDecisionEvent.class));
+    }
+
+    @Test
+    void nonAdminCannotDecideReinstatement() {
+        UUID requestId = UUID.randomUUID();
+        when(currentUserPort.requireCurrentUser()).thenReturn(artistUser);
+
+        DomainException ex = assertThrows(DomainException.class,
+                () -> service.decideReinstatement(requestId, "APPROVE", "Looks good."));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertEquals("ADMIN_REQUIRED", ex.getCode());
+        verify(reinstatementRepository, never()).findById(requestId);
     }
 }

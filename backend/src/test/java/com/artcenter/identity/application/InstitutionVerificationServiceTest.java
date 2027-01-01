@@ -75,7 +75,7 @@ class InstitutionVerificationServiceTest {
                 adminId, "admin@artcenter.test", true, true, "ACTIVE", Set.of("ADMIN")
         );
         repUser = new AuthenticatedUserSummary(
-                repId, "rep@gallery.test", true, true, "ACTIVE", Set.of("BUYER")
+                repId, "rep@gallery.test", true, true, "ACTIVE", Set.of("BUYER", "INSTITUTION_REP")
         );
         lenient().when(institutionRepository.save(any(Institution.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(historyRepository.save(any(InstitutionVerificationHistoryEntry.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -123,6 +123,9 @@ class InstitutionVerificationServiceTest {
 
         assertEquals("VERIFIED", response.verificationStatus());
         assertTrue(inst.isVerified());
+        verify(historyRepository).save(any(InstitutionVerificationHistoryEntry.class));
+        verify(auditTrailPort).record(eq(adminId), eq("INSTITUTION_VERIFICATION_APPROVED"),
+                eq("institution"), eq(instId.toString()), eq("PENDING"), eq("VERIFIED"), any());
         ArgumentCaptor<InstitutionVerificationDecisionEvent> captor =
                 ArgumentCaptor.forClass(InstitutionVerificationDecisionEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
@@ -146,6 +149,9 @@ class InstitutionVerificationServiceTest {
         assertEquals("UNVERIFIED", response.verificationStatus());
         assertFalse(inst.isVerified());
         assertEquals(VerificationStatus.UNVERIFIED, inst.getVerificationStatus());
+        verify(historyRepository).save(any(InstitutionVerificationHistoryEntry.class));
+        verify(auditTrailPort).record(eq(adminId), eq("INSTITUTION_VERIFICATION_REJECTED"),
+                eq("institution"), eq(instId.toString()), eq("PENDING"), eq("UNVERIFIED"), any());
         verify(eventPublisher).publishEvent(any(InstitutionVerificationDecisionEvent.class));
     }
 
@@ -156,6 +162,21 @@ class InstitutionVerificationServiceTest {
         DomainException ex = assertThrows(DomainException.class,
                 () -> service.decide(instId, "APPROVE", "Self approve"));
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(institutionRepository, never()).save(any());
+    }
+
+    @Test
+    void submitVerificationRejectsStaleMembershipWhenGlobalRepresentativeRoleIsSuspended() {
+        when(currentUserPort.requireCurrentUser()).thenReturn(new AuthenticatedUserSummary(
+                repId, "rep@gallery.test", true, true, "ACTIVE", Set.of("BUYER")));
+        Institution inst = new Institution(
+                instId, "Addis Gallery", InstitutionType.GALLERY, "Addis Ababa", "Desc", "https://gallery.test", repId);
+        when(institutionRepository.findById(instId)).thenReturn(Optional.of(inst));
+        DomainException ex = assertThrows(DomainException.class, () -> service.submitVerification(instId,
+                new InstitutionVerificationRequest(List.of("https://gallery.test/license.pdf"), "Documents.")));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertEquals("INSTITUTION_FORBIDDEN", ex.getCode());
         verify(institutionRepository, never()).save(any());
     }
 }

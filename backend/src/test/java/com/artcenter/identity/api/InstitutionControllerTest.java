@@ -4,6 +4,7 @@ import com.artcenter.common.config.SecurityConfig;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.exception.GlobalExceptionHandler;
 import com.artcenter.identity.application.InstitutionService;
+import com.artcenter.identity.api.InstitutionRepresentativeResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -59,6 +60,7 @@ class InstitutionControllerTest {
                 false,
                 List.of(),
                 canManage,
+                false,
                 UUID.randomUUID(),
                 Instant.now(),
                 Instant.now()
@@ -155,6 +157,46 @@ class InstitutionControllerTest {
         mockMvc.perform(patch("/api/v1/institutions/" + institutionId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("INSTITUTION_FORBIDDEN"));
+    }
+
+    @Test
+    @WithMockUser(username = "manager@example.com", roles = "INSTITUTION_REP")
+    void representativeEndpointsReturnCurrentPermissionRecords() throws Exception {
+        UUID institutionId = UUID.randomUUID();
+        UUID representativeId = UUID.randomUUID();
+        InstitutionRepresentativeResponse representative = new InstitutionRepresentativeResponse(
+                institutionId, representativeId, "CURATOR_DELEGATE", "ACTIVE", UUID.randomUUID(), Instant.now());
+        when(institutionService.setRepresentative(eq(institutionId), any())).thenReturn(representative);
+        when(institutionService.listRepresentatives(institutionId)).thenReturn(List.of(representative));
+
+        mockMvc.perform(post("/api/v1/institutions/" + institutionId + "/representatives")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + representativeId
+                                + "\",\"permissionScope\":\"CURATOR_DELEGATE\",\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.userId").value(representativeId.toString()))
+                .andExpect(jsonPath("$.permissionScope").value("CURATOR_DELEGATE"));
+
+        mockMvc.perform(get("/api/v1/institutions/" + institutionId + "/representatives"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].userId").value(representativeId.toString()))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"));
+    }
+
+    @Test
+    @WithMockUser(username = "viewer@example.com", roles = "INSTITUTION_REP")
+    void representativePermissionDenialMapsTo403() throws Exception {
+        UUID institutionId = UUID.randomUUID();
+        when(institutionService.setRepresentative(eq(institutionId), any()))
+                .thenThrow(new DomainException(HttpStatus.FORBIDDEN, "INSTITUTION_FORBIDDEN",
+                        "Only an active institution manager can change representative permissions."));
+
+        mockMvc.perform(post("/api/v1/institutions/" + institutionId + "/representatives")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + UUID.randomUUID()
+                                + "\",\"permissionScope\":\"VIEWER\",\"status\":\"ACTIVE\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("INSTITUTION_FORBIDDEN"));
     }
