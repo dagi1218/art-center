@@ -112,7 +112,7 @@ export function ExhibitionsIndexView() {
                   href={`/exhibitions/${encodeURIComponent(ex.id)}/room`}
                   className="btn btn-line"
                 >
-                  3D room
+                  {ex.format.toUpperCase().includes("3D") ? "3D room" : "2D exhibition"}
                 </Link>
               </div>
             </GlassCard>
