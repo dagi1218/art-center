@@ -1,0 +1,2 @@
+ALTER TABLE artworks
+    ADD COLUMN moderation_restricted BOOLEAN NOT NULL DEFAULT FALSE;

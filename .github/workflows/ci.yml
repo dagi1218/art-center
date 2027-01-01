@@ -5,6 +5,7 @@ on:
     branches: [main, dev]
   push:
     branches: [main, dev]
+  workflow_dispatch:
 
 jobs:
   frontend:
@@ -54,3 +55,14 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check app tests
       - run: pytest
+
+  performance-harness:
+    name: Performance harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node --test scripts/performance/load-test.test.mjs
+      - run: node scripts/performance/load-test.mjs --self-test

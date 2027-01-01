@@ -46,8 +46,13 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiClientError(payload);
   }
 
-  if (res.status === 204) {
+  if (res.status === 204 || res.status === 205) {
     return undefined as T;
   }
-  return (await res.json()) as T;
+
+  const text = await res.text();
+  if (!text.trim()) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
 }

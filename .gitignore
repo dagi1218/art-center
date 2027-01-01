@@ -31,3 +31,9 @@ discovery/**/__pycache__/
 discovery/.pytest_cache/
 discovery/.ruff_cache/
 discovery/*.egg-info/
+# Local media storage fallback (ART-105)
+backend/uploads/
+/uploads/
+
+# Database backups (may contain sensitive data)
+/backups/

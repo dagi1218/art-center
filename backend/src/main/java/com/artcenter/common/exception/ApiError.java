@@ -13,6 +13,7 @@ public record ApiError(
         String code,
         String message,
         String path,
-        Map<String, String> fieldErrors
+        Map<String, String> fieldErrors,
+        String correlationId
 ) {
 }

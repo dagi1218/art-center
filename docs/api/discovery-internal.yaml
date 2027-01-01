@@ -3,8 +3,10 @@ info:
   title: ArtCenter Internal Discovery API
   version: 0.1.0
   description: >
-    Authenticated internal contract between Spring Boot (discovery module)
-    and the Python FastAPI discovery component (ART-106).
+    Authenticated internal contract between Spring Boot (com.artcenter.discovery)
+    and the standalone Python FastAPI discovery component (ART-106).
+    The Python service has no direct database access and communicates exclusively via HTTPS/HTTP
+    authenticated with X-Internal-Token.
 servers:
   - url: http://localhost:8001
 paths:
@@ -14,9 +16,21 @@ paths:
       responses:
         "200":
           description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status:
+                    type: string
+                    example: UP
+                  service:
+                    type: string
+                    example: artcenter-discovery
   /v1/recommendations:
     post:
-      summary: Rank candidate artworks for a user profile and signals
+      summary: Rank candidate artworks for a user profile and category signals (ART-106)
       security:
         - InternalToken: []
       requestBody:
@@ -24,30 +38,32 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [userId, candidateArtworkIds]
-              properties:
-                userId:
-                  type: string
-                preferredCategories:
-                  type: array
-                  items:
-                    type: string
-                candidateArtworkIds:
-                  type: array
-                  items:
-                    type: string
-                limit:
-                  type: integer
-                  default: 12
+              $ref: "#/components/schemas/RecommendationRequest"
       responses:
         "200":
-          description: Ordered artwork IDs with scores
+          description: Ordered artwork IDs with relevance scores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationResponse"
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "422":
+          description: Request validation error
   /v1/similarity/search:
     post:
-      summary: Find visually similar public artworks from a reference image
+      summary: Find visually similar public artworks from a reference image (ART-106)
       security:
         - InternalToken: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 8
       requestBody:
         required: true
         content:
@@ -59,15 +75,88 @@ paths:
                 file:
                   type: string
                   format: binary
-                limit:
-                  type: integer
-                  default: 8
       responses:
         "200":
           description: Ranked visually similar artwork IDs (advisory only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimilaritySearchResponse"
+        "400":
+          description: Empty, unsupported, or corrupted reference image
+        "401":
+          description: Missing or invalid X-Internal-Token
+        "413":
+          description: Uploaded image exceeds maximum allowed size
 components:
   securitySchemes:
     InternalToken:
       type: apiKey
       in: header
       name: X-Internal-Token
+  schemas:
+    CandidateMetadata:
+      type: object
+      required: [artworkId]
+      properties:
+        artworkId:
+          type: string
+          maxLength: 128
+        category:
+          type: string
+          maxLength: 80
+          nullable: true
+    RecommendationRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        preferredCategories:
+          type: array
+          items:
+            type: string
+        candidateArtworkIds:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+        candidateMetadata:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/CandidateMetadata"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 12
+    ScoredArtwork:
+      type: object
+      required: [artworkId, score]
+      properties:
+        artworkId:
+          type: string
+        score:
+          type: number
+          format: float
+    RecommendationResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredArtwork"
+    SimilaritySearchResponse:
+      type: object
+      required: [advisoryNotice, results]
+      properties:
+        advisoryNotice:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredArtwork"

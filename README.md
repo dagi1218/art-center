@@ -24,7 +24,6 @@ art-center/
 ├── backend/                    # Spring Boot 3.5 modular monolith (9 subsystem packages)
 ├── discovery/                  # Python FastAPI discovery & similarity service
 ├── docs/
-│   ├── github-maintainer-guide.md  # Repo setup, branch protection, PR reviews & daily Git recipes
 │   ├── setup.md                    # Env files, Docker/non-Docker local startup & test commands
 │   ├── architecture.md             # System topology, Jira Epic ownership & module boundary rules
 │   ├── decisions.md                # Finalized stack log & pending consistency items (ART-118)
@@ -39,7 +38,6 @@ art-center/
 ```
 
 ### Must-Read Guides Before Writing Code
-- **New to GitHub or managing the central repo?** → [GitHub Maintainer & Team Workflow Guide](docs/github-maintainer-guide.md)
 - **Checking branch/commit/Flyway/module rules?** → [Contributing Guidelines](CONTRIBUTING.md)
 - **Building frontend or backend endpoints?** → [API Conventions](docs/api/conventions.md) + [Core OpenAPI Spec](docs/api/openapi.yaml)
 - **Checking who owns which module/routes?** → [Architecture & Ownership Map](docs/architecture.md)
@@ -82,6 +80,19 @@ art-center/
    npm run dev
    ```
    - Web App: `http://localhost:3000` | 3D Room: `http://localhost:3000/exhibitions/ex1/room`
+
+### Following and activity feed (FR-DSC-008)
+
+Authenticated users can follow public, eligible artist, curator, and institution profiles with
+`POST /api/v1/accounts/{accountType}/{accountId}/follow`; `DELETE` on the same route unfollows.
+`GET /api/v1/following` lists relationships and `GET /api/v1/feed` returns a page of eligible
+public activity. Both list endpoints use `page` (default `0`) and `size` (default `20`, maximum
+`100`). The existing `/api/v1/artists/{artistId}/follow` route remains available for compatibility.
+
+The feed currently contains published public artwork activity from followed artists. Private,
+unlisted, archived, restricted, and non-public artist activity is excluded. The backend has no
+implemented exhibition activity source yet, so curator and institution follows are persisted and
+listed, but do not currently contribute exhibition events to the feed.
 
 Or run every service together in containers:
 ```bash

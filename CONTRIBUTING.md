@@ -1,7 +1,5 @@
 # Contributing to ArtCenter
 
-New to GitHub or managing the repo? Read the step-by-step [GitHub Repository Owner & Team Workflow Guide](docs/github-maintainer-guide.md) first.
-
 ## 1. Git & Branching Workflow (`main` + `dev`)
 
 ArtCenter uses a two-branch integration and release workflow:

@@ -2,20 +2,14 @@
   "info": {
     "name": "ArtCenter API (All Modules Baseline)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Postman collection aligned with docs/api/openapi.yaml (ART-119) for verifying Spring Boot and Python Discovery locally."
+    "description": "Postman collection aligned with docs/api/openapi.yaml (ART-119) covering all 9 ArtCenter subsystems."
   },
   "item": [
     {
       "name": "01 - Operations",
       "item": [
-        {
-          "name": "Backend Health",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/health" }
-        },
-        {
-          "name": "Discovery Health",
-          "request": { "method": "GET", "url": "{{discoveryUrl}}/health" }
-        }
+        { "name": "Backend Health", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/health" } },
+        { "name": "Discovery Health", "request": { "method": "GET", "url": "{{discoveryUrl}}/health" } }
       ]
     },
     {
@@ -39,10 +33,7 @@
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/sms/send",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phoneNumber\": \"+251912345678\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"phoneNumber\": \"+251912345678\"\n}" }
           }
         },
         {
@@ -51,37 +42,56 @@
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/sms/verify",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phoneNumber\": \"+251912345678\",\n  \"code\": \"123456\"\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"phoneNumber\": \"+251912345678\",\n  \"code\": \"482910\"\n}" }
           }
         },
         {
-          "name": "Login",
+          "name": "Login (Sets HttpOnly Cookies)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"abebe@example.com\",\n  \"password\": \"StrongPassword123!\"\n}" }
+          }
+        },
+        { "name": "Get Current Session (/auth/me)", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/me" } }
+      ]
+    },
+    {
+      "name": "03 - Onboarding & Institutions",
+      "item": [
+        {
+          "name": "Submit Artist Application (ART-25)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/onboarding/artist/apply",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"abebe@example.com\",\n  \"password\": \"StrongPassword123!\"\n}"
+              "raw": "{\n  \"displayName\": \"Selamawit Tadesse\",\n  \"primaryMedium\": \"Oil on Canvas\",\n  \"location\": \"Addis Ababa, Ethiopia\",\n  \"statement\": \"Visual artist exploring Ethiopian architectural textures and warm dusk light.\",\n  \"portfolioUrls\": [\"https://portfolio.example.com/selamawit\"]\n}"
             }
           }
         },
+        { "name": "Get My Artist Application (ART-25)", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/onboarding/artist/application" } },
+        { "name": "Pending Artist Workspace (ART-27)", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/onboarding/artist/workspace" } },
         {
-          "name": "Get Current Session (/auth/me)",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/me" }
+          "name": "Create Institution Profile (ART-67)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/institutions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Entoto Contemporary Space\",\n  \"location\": \"Addis Ababa, Ethiopia\",\n  \"description\": \"Independent curatorial gallery supporting emerging East African painters.\"\n}"
+            }
+          }
         }
       ]
     },
     {
-      "name": "03 - Artworks & Discovery",
+      "name": "04 - Artworks & Discovery",
       "item": [
-        {
-          "name": "List Public Artworks",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/artworks?page=0&size=20&sort=newest" }
-        },
+        { "name": "List Public Artworks", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/artworks?page=0&size=20&sort=newest" } },
         {
           "name": "Create Draft Artwork",
           "request": {
@@ -94,15 +104,22 @@
             }
           }
         },
-        {
-          "name": "Get Recommendations",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/discovery/recommendations?limit=12" }
-        }
+        { "name": "Unified Discovery Search", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/discovery/search?q=dusk&type=ALL" } },
+        { "name": "Get Recommendations", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/discovery/recommendations?limit=12" } }
       ]
     },
     {
-      "name": "04 - Sales & Auctions",
+      "name": "05 - Sales & Auctions",
       "item": [
+        {
+          "name": "Submit Artwork Inquiry",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inquiries",
+            "body": { "mode": "raw", "raw": "{\n  \"artworkId\": \"{{artworkId}}\",\n  \"message\": \"Is this framed and available for pickup?\"\n}" }
+          }
+        },
         {
           "name": "Reserve Artwork (Idempotent)",
           "request": {
@@ -111,10 +128,7 @@
             "url": "{{baseUrl}}/api/v1/artworks/{{artworkId}}/reserve"
           }
         },
-        {
-          "name": "List Auctions",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auctions?status=LIVE" }
-        },
+        { "name": "List Auctions", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auctions?status=LIVE" } },
         {
           "name": "Submit Atomic Bid (Idempotent)",
           "request": {
@@ -124,33 +138,20 @@
               { "key": "Idempotency-Key", "value": "{{$guid}}" }
             ],
             "url": "{{baseUrl}}/api/v1/auctions/{{auctionId}}/bids",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"amountEtb\": 52000\n}"
-            }
+            "body": { "mode": "raw", "raw": "{\n  \"amountEtb\": 52000\n}" }
           }
         }
       ]
     },
     {
-      "name": "05 - Exhibitions, Messaging & Admin",
+      "name": "06 - Exhibitions, Trust, Messaging & Admin",
       "item": [
-        {
-          "name": "List Exhibitions",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/exhibitions" }
-        },
-        {
-          "name": "Get 3D Room Feed",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/exhibitions/{{exhibitionId}}/room" }
-        },
-        {
-          "name": "List Conversations",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/conversations" }
-        },
-        {
-          "name": "Admin Pending Applications",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/applications" }
-        }
+        { "name": "List Exhibitions", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/exhibitions" } },
+        { "name": "Get 3D Room Feed", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/exhibitions/{{exhibitionId}}/room" } },
+        { "name": "List Conversations", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/conversations" } },
+        { "name": "Notification Inbox", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/notifications" } },
+        { "name": "Admin Pending Applications", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/applications" } },
+        { "name": "Admin Audit Logs", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/audit-logs" } }
       ]
     }
   ],

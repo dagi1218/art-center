@@ -1,0 +1,57 @@
+name: Performance verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      virtual_users:
+        description: Concurrent virtual users (use 1000 for NFR-P07)
+        required: true
+        default: 1000
+        type: number
+      duration_seconds:
+        description: Steady-state measurement duration (300 seconds for NFR-P07)
+        required: true
+        default: 300
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  staging-performance:
+    name: Staging performance targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: performance-staging
+    env:
+      PERF_TARGET_URL: ${{ vars.PERF_TARGET_URL }}
+      PERF_USER_FIXTURES_URL: ${{ secrets.PERF_USER_FIXTURES_URL }}
+      PERF_USER_FIXTURES_BEARER_TOKEN: ${{ secrets.PERF_USER_FIXTURES_BEARER_TOKEN }}
+      PERF_RECOMMENDATIONS_ENABLED: ${{ vars.PERF_RECOMMENDATIONS_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Verify protected fixtures are configured
+        run: |
+          node -e "if (!process.env.PERF_TARGET_URL || !process.env.PERF_TARGET_URL.startsWith('https://')) { console.error('Configure HTTPS PERF_TARGET_URL in the protected performance-staging environment.'); process.exit(1); }"
+          node -e "if (!process.env.PERF_USER_FIXTURES_URL || !process.env.PERF_USER_FIXTURES_BEARER_TOKEN) { console.error('Configure protected PERF_USER_FIXTURES_URL and PERF_USER_FIXTURES_BEARER_TOKEN secrets.'); process.exit(1); }"
+      - name: Run configured performance workload
+        run: >-
+          node scripts/performance/load-test.mjs
+          --base-url "$PERF_TARGET_URL"
+          --users "${{ inputs.virtual_users }}"
+          --duration-seconds "${{ inputs.duration_seconds }}"
+
+  harness-tests:
+    name: Performance harness tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node --test scripts/performance/load-test.test.mjs
+      - run: node scripts/performance/load-test.mjs --self-test

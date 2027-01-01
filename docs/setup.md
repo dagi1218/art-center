@@ -71,7 +71,9 @@ Ensure a PostgreSQL 17 database named `artcenter` exists on `localhost:5432` mat
 To boot Spring Boot against H2 (`application-test.yml`) purely for controller/proxy smoke testing:
 ```powershell
 Set-Location backend
-.\mvnw.cmd spring-boot:test-run -Dspring-boot.run.profiles=test
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-23"   # set to your JDK 21+ path
+$env:SPRING_PROFILES_ACTIVE = "test"
+.\mvnw.cmd spring-boot:test-run
 ```
 *(H2 runs on port `8080` in-memory with Flyway disabled; do not use H2 to verify PostgreSQL SQL syntax.)*
 
@@ -97,6 +99,15 @@ Set-Location backend
 ## 5. Switching External Providers for Demo / Production
 
 - **Media Storage (`ART-105`):** Set `MEDIA_STORAGE_PROVIDER=cloudinary` plus `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
-- **Email via Brevo SMTP (`ART-107`):** Set `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true`, `MAIL_USERNAME`, `MAIL_PASSWORD`.
+- **Email via Brevo SMTP (`ART-107`):** Set `MAIL_PROVIDER=smtp`, `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true`, `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_FROM` (or set `MAIL_PROVIDER=console` for offline testing). See **[External Email Delivery](email.md)** for full provider setup and template details.
 - **SMS OTP via AfroMessage (`ART-15`):** Set `SMS_PROVIDER=afromessage` and supply `AFROMESSAGE_API_KEY` and `AFROMESSAGE_SENDER_ID` (keep `console` locally so OTP codes print in backend logs).
 - **Google Sign-In (`ART-23`):** Supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+- **Session expiry (`ART-18`):** `JWT_ACCESS_EXPIRATION_MINUTES` (default 15) and `JWT_REFRESH_EXPIRATION_DAYS` (default 7) control access and refresh cookie lifetimes. Renew with `POST /api/v1/auth/refresh`; end the session with `POST /api/v1/auth/logout`.
+- **Password recovery (`ART-19`):** `PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES` (default 30) and `PASSWORD_RESET_MAX_PER_HOUR` (default 5) control reset-token lifetime and request rate. `POST /api/v1/auth/password/forgot` always returns `202` for a valid email. The reset link uses `{FRONTEND_APP_URL}/reset-password?token=...`; the API consumes the token in the JSON body of `POST /api/v1/auth/password/reset`.
+---
+
+## 6. Database Operations
+
+For schema migration workflow, database initialization, backup/restore, migration failure recovery, and credential handling, see the dedicated guide:
+
+- **[Database Operations](database.md)** — Flyway migration discipline, `pg_dump`/`pg_restore` backup & restore, out-of-order migration warning, and the `ddl-auto: validate` gate.

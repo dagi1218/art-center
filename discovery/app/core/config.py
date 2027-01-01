@@ -10,6 +10,8 @@ class Settings(BaseSettings):
 
     discovery_internal_token: str = "dev-internal-token-change-me"
     discovery_env: str = "dev"
+    max_image_bytes: int = 10 * 1024 * 1024
+    max_candidates: int = 500
 
 
 @lru_cache
