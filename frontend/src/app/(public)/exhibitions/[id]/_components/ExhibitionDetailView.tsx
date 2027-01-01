@@ -6,12 +6,24 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import { GlassCard, StatusBanner } from "@/components/ui";
 import type { ExhibitionSummary } from "../../_components/ExhibitionsIndexView";
+import { useQueryClient } from "@tanstack/react-query";
+
+interface ExhibitionArtwork {
+  id: string;
+  title: string;
+  artistName: string;
+  imageUrl: string;
+  medium: string;
+  description?: string | null;
+  priceEtb?: number | null;
+}
 
 export function ExhibitionDetailView({ exhibitionId }: { exhibitionId: string }) {
   const [artworkId, setArtworkId] = useState("");
   const [curatorNote, setCuratorNote] = useState("");
   const [submitMsg, setSubmitMsg] = useState("");
   const [submitErr, setSubmitErr] = useState("");
+  const queryClient = useQueryClient();
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["exhibitions", exhibitionId],
@@ -39,6 +51,36 @@ export function ExhibitionDetailView({ exhibitionId }: { exhibitionId: string })
       setSubmitMsg("");
       setSubmitErr(err instanceof ApiClientError ? err.message : "Could not submit artwork.");
     },
+  });
+
+  const favoritesQuery = useQuery({
+    queryKey: ["exhibition-favorites"],
+    queryFn: () => apiFetch<string[]>("/api/v1/exhibitions/favorites"),
+    retry: false,
+  });
+  const artworkIdsQuery = useQuery({
+    queryKey: ["exhibition-artwork-ids", exhibitionId],
+    queryFn: () => apiFetch<string[]>(`/api/v1/exhibitions/${encodeURIComponent(exhibitionId)}/artworks`),
+    retry: false,
+  });
+  const artworksQuery = useQuery({
+    queryKey: ["exhibition-artworks", exhibitionId, artworkIdsQuery.data],
+    enabled: Boolean(artworkIdsQuery.data?.length),
+    queryFn: async () => Promise.all((artworkIdsQuery.data ?? []).map((id) =>
+      apiFetch<ExhibitionArtwork>(`/api/v1/artworks/${encodeURIComponent(id)}`))),
+  });
+  const favoriteMutation = useMutation({
+    mutationFn: (isFavorite: boolean) => apiFetch<void>(
+      `/api/v1/exhibitions/${encodeURIComponent(exhibitionId)}/favorite`,
+      { method: isFavorite ? "DELETE" : "PUT" },
+    ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["exhibition-favorites"] }),
+  });
+  const interestMutation = useMutation({
+    mutationFn: (artworkId: string) => apiFetch<void>(
+      `/api/v1/exhibitions/${encodeURIComponent(exhibitionId)}/artworks/${encodeURIComponent(artworkId)}/interest`,
+      { method: "POST" },
+    ),
   });
 
   if (isLoading) {
@@ -94,14 +136,67 @@ export function ExhibitionDetailView({ exhibitionId }: { exhibitionId: string })
           ) : null}
         </div>
         <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            className="btn btn-line"
+            disabled={favoriteMutation.isPending || favoritesQuery.isError}
+            onClick={() => favoriteMutation.mutate((favoritesQuery.data ?? []).includes(data.id))}
+          >
+            {(favoritesQuery.data ?? []).includes(data.id) ? "Remove favorite" : "Favorite show"}
+          </button>
           <Link href={`/exhibitions/${encodeURIComponent(data.id)}/room`} className="btn btn-ink">
-            Enter 3D exhibition room
+            {data.format.toUpperCase().includes("3D") ? "Enter 3D exhibition room" : "View exhibition room"}
           </Link>
           <Link href="/exhibitions" className="btn btn-line">
             Back to shows
           </Link>
         </div>
       </div>
+
+      {favoriteMutation.isError || interestMutation.isError ? (
+        <StatusBanner tone="error">
+          {favoriteMutation.error instanceof ApiClientError
+            ? favoriteMutation.error.message
+            : interestMutation.error instanceof ApiClientError
+              ? interestMutation.error.message
+              : "Sign in to record exhibition engagement."}
+        </StatusBanner>
+      ) : null}
+      {interestMutation.isSuccess ? (
+        <StatusBanner tone="success">Purchase interest recorded. This does not reserve or purchase the artwork.</StatusBanner>
+      ) : null}
+
+      <section className="space-y-5">
+        <div>
+          <p className="label text-accent">Selected works</p>
+          <h2 className="font-display text-3xl mt-2">Participating artworks</h2>
+        </div>
+        {artworksQuery.isLoading || artworkIdsQuery.isLoading ? (
+          <p className="text-sm opacity-70">Loading participating artworks…</p>
+        ) : artworksQuery.data?.length ? (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {artworksQuery.data.map((work) => (
+              <GlassCard key={work.id} className="overflow-hidden">
+                <img src={work.imageUrl} alt={work.title} className="w-full aspect-[4/3] object-cover" />
+                <div className="p-5 space-y-2">
+                  <h3 className="font-display text-2xl">{work.title}</h3>
+                  <p className="text-sm opacity-70">{work.artistName} · {work.medium}</p>
+                  <button
+                    type="button"
+                    className="btn btn-line mt-3"
+                    disabled={interestMutation.isPending}
+                    onClick={() => interestMutation.mutate(work.id)}
+                  >
+                    Express purchase interest
+                  </button>
+                </div>
+              </GlassCard>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm opacity-70">No artworks have been selected for this exhibition yet.</p>
+        )}
+      </section>
 
       {data.openCall ? (
         <GlassCard className="p-6 md:p-8 space-y-4 max-w-2xl">

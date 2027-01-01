@@ -139,6 +139,63 @@ public class ExhibitionService {
         return new ExhibitionPageResponse(items, page, size, total, (int) ((total + size - 1) / size));
     }
 
+    @Transactional(readOnly = true)
+    public List<UUID> participatingArtworkIds(UUID exhibitionId) {
+        requireVisitorAccessible(exhibitionId);
+        return jdbc.query("SELECT artwork_id FROM exhibition_submissions WHERE exhibition_id = ? AND status = 'ACCEPTED' ORDER BY wall_slot NULLS LAST, created_at, artwork_id",
+                (rs, row) -> rs.getObject("artwork_id", UUID.class), exhibitionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> favorites() {
+        UUID userId = users.requireCurrentUser().id();
+        return jdbc.query("SELECT exhibition_id FROM exhibition_favorites WHERE user_id = ? ORDER BY created_at DESC",
+                (rs, row) -> rs.getObject("exhibition_id", UUID.class), userId);
+    }
+
+    @Transactional
+    public void favorite(UUID exhibitionId) {
+        UUID userId = users.requireCurrentUser().id();
+        requireVisitorAccessible(exhibitionId);
+        jdbc.update("INSERT INTO exhibition_favorites (user_id, exhibition_id) VALUES (?, ?) ON CONFLICT (user_id, exhibition_id) DO NOTHING",
+                userId, exhibitionId);
+        audit.record(userId, "EXHIBITION_FAVORITED", "exhibition", exhibitionId.toString(), null, "FAVORITED",
+                "Visitor favorited an accessible exhibition.");
+    }
+
+    @Transactional
+    public void unfavorite(UUID exhibitionId) {
+        UUID userId = users.requireCurrentUser().id();
+        jdbc.update("DELETE FROM exhibition_favorites WHERE user_id = ? AND exhibition_id = ?", userId, exhibitionId);
+        audit.record(userId, "EXHIBITION_UNFAVORITED", "exhibition", exhibitionId.toString(), "FAVORITED", null,
+                "Visitor removed an exhibition favorite.");
+    }
+
+    @Transactional
+    public void expressPurchaseInterest(UUID exhibitionId, UUID artworkId) {
+        UUID userId = users.requireCurrentUser().id();
+        requireVisitorAccessible(exhibitionId);
+        Boolean participating = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM exhibition_submissions WHERE exhibition_id = ? AND artwork_id = ? AND status = 'ACCEPTED')",
+                Boolean.class, exhibitionId, artworkId);
+        if (!Boolean.TRUE.equals(participating)) {
+            throw new DomainException(HttpStatus.NOT_FOUND, "EXHIBITION_ARTWORK_NOT_FOUND",
+                    "The artwork is not participating in this exhibition.");
+        }
+        jdbc.update("INSERT INTO exhibition_purchase_interests (id, user_id, exhibition_id, artwork_id) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, exhibition_id, artwork_id) DO NOTHING",
+                UUID.randomUUID(), userId, exhibitionId, artworkId);
+        audit.record(userId, "EXHIBITION_ARTWORK_INTERESTED", "artwork", artworkId.toString(), null, "INTERESTED",
+                "Visitor expressed purchase interest; no reservation or transaction was created.");
+    }
+
+    private ExhibitionResponse requireVisitorAccessible(UUID exhibitionId) {
+        ExhibitionResponse exhibition = getById(exhibitionId);
+        boolean published = List.of("UPCOMING", "ACTIVE", "CLOSED").contains(exhibition.status());
+        if (!published || "PRIVATE".equals(exhibition.visibility())) {
+            throw new DomainException(HttpStatus.NOT_FOUND, "EXHIBITION_NOT_FOUND", "Exhibition was not found.");
+        }
+        return exhibition;
+    }
+
     @Transactional
     public ExhibitionResponse transition(UUID id, ExhibitionLifecycleRequest request) {
         AuthenticatedUserSummary actor = users.requireCurrentUser();
