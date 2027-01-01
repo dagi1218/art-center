@@ -69,7 +69,10 @@ public class NotificationInboxService {
             predicates.add(cb.isNull(root.get("deletedAt")));
             predicates.add(cb.equal(root.get("archived"), archived));
             if (!hiddenCategories.isEmpty()) {
-                predicates.add(cb.not(root.get("category").in(hiddenCategories)));
+                predicates.add(cb.or(
+                        cb.not(root.get("category").in(hiddenCategories)),
+                        cb.isTrue(root.get("mandatory"))
+                ));
             }
             if (read != null) {
                 predicates.add(cb.equal(root.get("read"), read));
@@ -94,7 +97,10 @@ public class NotificationInboxService {
             predicates.add(cb.isFalse(root.get("archived")));
             predicates.add(cb.isFalse(root.get("read")));
             if (!hiddenCategories.isEmpty()) {
-                predicates.add(cb.not(root.get("category").in(hiddenCategories)));
+                predicates.add(cb.or(
+                        cb.not(root.get("category").in(hiddenCategories)),
+                        cb.isTrue(root.get("mandatory"))
+                ));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         });
@@ -165,7 +171,7 @@ public class NotificationInboxService {
                     "You do not have permission to access or modify another user's notification."
             );
         }
-        if (!notification.getCategory().isEssential()
+        if (!notification.isMandatory() && !notification.getCategory().isEssential()
                 && preferenceRepository.findByRecipientIdAndCategory(user.id(), notification.getCategory())
                 .filter(preference -> !preference.isInAppEnabled())
                 .isPresent()) {

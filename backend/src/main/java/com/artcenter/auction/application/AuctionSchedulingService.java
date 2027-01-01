@@ -10,12 +10,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.time.Duration;
 
 @Service
 public class AuctionSchedulingService {
@@ -28,15 +31,22 @@ public class AuctionSchedulingService {
     private final AuctionRepository auctionRepository;
     private final AuctionOutcomeService auctionOutcomeService;
     private final ArtworkStatusService artworkStatusService;
+    private final ApplicationEventPublisher eventPublisher;
+    @Value("${artcenter.auction.notifications.closing-lead-times:PT24H,PT1H}")
+    private String closingLeadTimes = "PT24H,PT1H";
+    @Value("${artcenter.auction.scheduling.interval-ms:30000}")
+    private long reminderCheckIntervalMillis = 30_000L;
 
     public AuctionSchedulingService(
             AuctionRepository auctionRepository,
             AuctionOutcomeService auctionOutcomeService,
-            ArtworkStatusService artworkStatusService
+            ArtworkStatusService artworkStatusService,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.auctionRepository = auctionRepository;
         this.auctionOutcomeService = auctionOutcomeService;
         this.artworkStatusService = artworkStatusService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Scheduled(
@@ -67,6 +77,9 @@ public class AuctionSchedulingService {
                 auction.schedule();
                 artworkStatusService.transitionAuctionFromSchedule(auction.getArtworkId(), AuctionParticipationStatus.SCHEDULED,
                         auction.getArtistId(), "Auction scheduled.");
+                    AuctionLifecycleEvents.publish(eventPublisher, auction.getId(),
+                            com.artcenter.communication.application.LifecycleNotificationType.AUCTION_SCHEDULED,
+                            "scheduled", null, null);
             }
 
             int scheduledCount = approvedFutureAuctions.size();
@@ -102,6 +115,8 @@ public class AuctionSchedulingService {
                     closedCount++;
                 }
             }
+
+            publishClosingReminders(now);
 
             long durationMs =
                     (System.nanoTime() - startTime) / 1_000_000;
@@ -144,8 +159,36 @@ public class AuctionSchedulingService {
             auction.activate();
             artworkStatusService.transitionAuctionFromSchedule(auction.getArtworkId(), AuctionParticipationStatus.ACTIVE,
                     auction.getArtistId(), "Auction activated.");
+            AuctionLifecycleEvents.publish(eventPublisher, auction.getId(),
+                    com.artcenter.communication.application.LifecycleNotificationType.AUCTION_OPENED,
+                    "opened", null, null);
         }
 
         return dueAuctions.size();
+    }
+
+    private void publishClosingReminders(Instant now) {
+        String configuredLeadTimes = closingLeadTimes == null || closingLeadTimes.isBlank()
+                ? "PT24H,PT1H"
+                : closingLeadTimes;
+        for (String rawLeadTime : configuredLeadTimes.split(",")) {
+            Duration leadTime = Duration.parse(rawLeadTime.trim());
+            if (leadTime.isZero() || leadTime.isNegative()) {
+                throw new IllegalStateException("Auction closing reminder lead times must be positive.");
+            }
+            Instant latestReminderTime = now.plus(leadTime);
+            Instant earliestReminderTime = latestReminderTime.minusMillis(
+                    Math.max(1L, reminderCheckIntervalMillis));
+            for (Auction auction : auctionRepository.findByStatusAndEndsAtBetween(
+                    AuctionStatus.ACTIVE, earliestReminderTime, latestReminderTime)) {
+                long seconds = leadTime.getSeconds();
+                AuctionLifecycleEvents.publish(eventPublisher, auction.getId(),
+                        com.artcenter.communication.application.LifecycleNotificationType.AUCTION_CLOSING_SOON,
+                        "closing:" + seconds, null, seconds);
+                AuctionLifecycleEvents.publish(eventPublisher, auction.getId(),
+                        com.artcenter.communication.application.LifecycleNotificationType.BID_SUBMISSION_DEADLINE,
+                        "bid-deadline:" + seconds, null, seconds);
+            }
+        }
     }
 }

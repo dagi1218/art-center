@@ -120,6 +120,8 @@ artcenter:
   auction:
     scheduling:
       interval-ms: ${AUCTION_SCHEDULING_INTERVAL_MS:30000}
+    notifications:
+      closing-lead-times: "${AUCTION_NOTIFICATION_CLOSING_LEAD_TIMES:PT24H,PT1H}"
     pricing:
       minimum-price: ${AUCTION_MINIMUM_PRICE:0.01}
       maximum-price: ${AUCTION_MAXIMUM_PRICE:999999999999.99}

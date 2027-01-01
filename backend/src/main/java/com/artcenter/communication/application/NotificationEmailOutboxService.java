@@ -43,7 +43,7 @@ public class NotificationEmailOutboxService {
         NotificationPreference preference = preferenceRepository
                 .findByRecipientIdAndCategory(event.recipientId(), notification.getCategory())
                 .orElse(null);
-        if (preference != null && !preference.isEmailEnabled()) {
+        if (preference != null && !preference.isEmailEnabled() && !notification.isMandatory()) {
             return;
         }
 

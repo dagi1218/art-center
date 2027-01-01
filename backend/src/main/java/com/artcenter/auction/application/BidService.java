@@ -19,6 +19,7 @@ import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +40,7 @@ public class BidService {
     private final BidEligibilityValidator eligibilityValidator;
     private final IdempotencyService idempotencyService;
     private final ArtworkVisibilityPolicy visibilityPolicy;
+    private final ApplicationEventPublisher eventPublisher;
 
     public BidService(
             AuctionRepository auctionRepository,
@@ -47,7 +49,8 @@ public class BidService {
             CurrentUserPort currentUserPort,
             BidEligibilityValidator eligibilityValidator,
             IdempotencyService idempotencyService,
-            ArtworkVisibilityPolicy visibilityPolicy
+            ArtworkVisibilityPolicy visibilityPolicy,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.auctionRepository = auctionRepository;
         this.bidRepository = bidRepository;
@@ -56,6 +59,7 @@ public class BidService {
         this.eligibilityValidator = eligibilityValidator;
         this.idempotencyService = idempotencyService;
         this.visibilityPolicy = visibilityPolicy;
+        this.eventPublisher = eventPublisher;
     }
 
     public IdempotencyResult<BidResponse> placeBid(
@@ -178,15 +182,15 @@ public class BidService {
             );
         }
 
-        BigDecimal minimumBid = bidRepository
+        Bid previousHighestBid = bidRepository
                 .findFirstByAuctionIdAndStatusOrderByAmountDescCreatedAtAsc(
                         auctionId,
                         BidStatus.ACTIVE
                 )
-                .map(highestBid ->
-                        highestBid.getAmount().add(auction.getBidIncrement())
-                )
-                .orElse(auction.getStartingPrice());
+                .orElse(null);
+        BigDecimal minimumBid = previousHighestBid == null
+                ? auction.getStartingPrice()
+                : previousHighestBid.getAmount().add(auction.getBidIncrement());
 
         if (request.amount().compareTo(minimumBid) < 0) {
             throw new DomainException(
@@ -203,6 +207,12 @@ public class BidService {
         );
 
         Bid savedBid = bidRepository.save(bid);
+        if (previousHighestBid != null
+                && !previousHighestBid.getBidderId().equals(bidder.id())) {
+            AuctionLifecycleEvents.publish(eventPublisher, auctionId,
+                    com.artcenter.communication.application.LifecycleNotificationType.AUCTION_OUTBID,
+                    "outbid:" + savedBid.getId(), previousHighestBid.getBidderId(), null);
+        }
 
         return new BidResponse(
                 savedBid.getId(),

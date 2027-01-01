@@ -2,6 +2,8 @@
 package com.artcenter.communication.application;
 
 import com.artcenter.communication.domain.NotificationCategory;
+import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.auction.infrastructure.BidRepository;
 import com.artcenter.identity.application.ArtistApplicationSubmittedEvent;
 import com.artcenter.identity.application.ArtistInvitationAcceptedEvent;
 import com.artcenter.identity.application.ArtistInvitationIssuedEvent;
@@ -34,6 +36,12 @@ class PlatformNotificationEventListenerTest {
 
     @Mock
     private NotificationFailureTrackingService failureTrackingService;
+
+    @Mock
+    private AuctionRepository auctionRepository;
+
+    @Mock
+    private BidRepository bidRepository;
 
     @InjectMocks
     private PlatformNotificationEventListener listener;

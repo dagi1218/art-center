@@ -49,6 +49,18 @@ public class Notification {
     @Column(name = "source_event_id", nullable = false, length = 128)
     private String sourceEventId;
 
+    @Column(name = "entity_id", length = 128)
+    private String entityId;
+
+    @Column(name = "correlation_id", length = 128)
+    private String correlationId;
+
+    @Column(name = "template_version", nullable = false, length = 32)
+    private String templateVersion;
+
+    @Column(name = "mandatory", nullable = false)
+    private boolean mandatory;
+
     @Column(name = "is_read", nullable = false)
     private boolean read;
 
@@ -74,7 +86,11 @@ public class Notification {
             String title,
             String body,
             String sourceEventType,
-            String sourceEventId
+            String sourceEventId,
+            String entityId,
+            String correlationId,
+            String templateVersion,
+            boolean mandatory
     ) {
         this.id = id;
         this.recipientId = recipientId;
@@ -83,8 +99,25 @@ public class Notification {
         this.body = body;
         this.sourceEventType = sourceEventType;
         this.sourceEventId = sourceEventId;
+        this.entityId = entityId;
+        this.correlationId = correlationId;
+        this.templateVersion = templateVersion;
+        this.mandatory = mandatory;
         this.read = false;
         this.archived = false;
+    }
+
+    public Notification(
+            UUID id,
+            UUID recipientId,
+            NotificationCategory category,
+            String title,
+            String body,
+            String sourceEventType,
+            String sourceEventId
+    ) {
+        this(id, recipientId, category, title, body, sourceEventType, sourceEventId,
+                null, null, "1", false);
     }
 
     @PrePersist
@@ -123,6 +156,22 @@ public class Notification {
 
     public String getSourceEventId() {
         return sourceEventId;
+    }
+
+    public String getEntityId() {
+        return entityId;
+    }
+
+    public String getCorrelationId() {
+        return correlationId;
+    }
+
+    public String getTemplateVersion() {
+        return templateVersion;
+    }
+
+    public boolean isMandatory() {
+        return mandatory;
     }
 
     public boolean isRead() {

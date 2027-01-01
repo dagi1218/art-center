@@ -13,6 +13,21 @@ public record GenerateNotificationCommand(
         String title,
         String body,
         String sourceEventType,
-        String sourceEventId
+        String sourceEventId,
+        String entityId,
+        String correlationId,
+        String templateVersion,
+        boolean mandatory
 ) {
+    public GenerateNotificationCommand(
+            UUID recipientId,
+            NotificationCategory category,
+            String title,
+            String body,
+            String sourceEventType,
+            String sourceEventId
+    ) {
+        this(recipientId, category, title, body, sourceEventType, sourceEventId,
+                null, null, "1", false);
+    }
 }

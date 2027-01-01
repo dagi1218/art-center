@@ -183,6 +183,39 @@ class NotificationDeliveryIntegrationTest {
     }
 
     @Test
+    void mandatoryAuctionNoticeBypassesEmailAndInAppOptOuts() {
+        UserAccount recipient = createUser("mandatory", true);
+        authenticateAs(recipient);
+        preferencesService.updatePreferences(new NotificationPreferencesRequest(List.of(
+                new NotificationPreferenceUpdate(NotificationCategory.AUCTIONS, false, false)
+        )));
+        UUID notificationId = notificationGenerationPort.generate(new GenerateNotificationCommand(
+                recipient.getId(),
+                NotificationCategory.AUCTIONS,
+                "You won the auction",
+                "Payment is due soon.",
+                "AUCTION_WINNER",
+                UUID.randomUUID().toString(),
+                UUID.randomUUID().toString(),
+                "mandatory-correlation",
+                "1",
+                true
+        )).orElseThrow();
+        Notification notification = notificationRepository.findById(notificationId).orElseThrow();
+
+        NotificationEmailDelivery delivery = deliveryFor(notification);
+        when(emailSender.deliver(any())).thenReturn(EmailDeliveryResult.success("smtp"));
+        emailDeliveryService.process(delivery.getId());
+
+        assertThat(deliveryRepository.findById(delivery.getId()).orElseThrow().getStatus())
+                .isEqualTo(NotificationEmailDeliveryStatus.SENT);
+        assertThat(inboxService.getInbox(null, null, false, 0, 20).items())
+                .extracting(item -> item.category())
+                .contains("AUCTIONS");
+        assertThat(notification.isMandatory()).isTrue();
+    }
+
+    @Test
     void persistsAllCategoriesPerAccountWithoutChangingOtherCategoriesOrAccounts() {
         UserAccount firstUser = createUser("preferences-first", true);
         UserAccount secondUser = createUser("preferences-second", true);
@@ -272,6 +305,32 @@ class NotificationDeliveryIntegrationTest {
                 .satisfies(item -> {
                     assertThat(item.inAppEnabled()).isTrue();
                     assertThat(item.emailEnabled()).isTrue();
+                });
+    }
+
+    @Test
+    void storesSmsAndPushPreferencesIndependently() {
+        UserAccount recipient = createUser("sms-push-preferences", true);
+        authenticateAs(recipient);
+
+        var response = preferencesService.updatePreferences(new NotificationPreferencesRequest(List.of(
+                new NotificationPreferenceUpdate(
+                        NotificationCategory.EXHIBITIONS,
+                        true,
+                        false,
+                        false,
+                        true
+                )
+        )));
+
+        assertThat(response.categories())
+                .filteredOn(item -> item.category() == NotificationCategory.EXHIBITIONS)
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.inAppEnabled()).isTrue();
+                    assertThat(item.emailEnabled()).isFalse();
+                    assertThat(item.smsEnabled()).isFalse();
+                    assertThat(item.pushEnabled()).isTrue();
                 });
     }
 

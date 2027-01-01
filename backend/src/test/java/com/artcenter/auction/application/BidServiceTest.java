@@ -75,7 +75,8 @@ class BidServiceTest {
                 currentUserPort,
                 eligibilityValidator,
                 idempotencyService,
-                new ArtworkVisibilityPolicy()
+                new ArtworkVisibilityPolicy(),
+                null
         );
 
         Artwork visibleArtwork = mock(Artwork.class);

@@ -7,6 +7,8 @@ public record NotificationPreferenceItemResponse(
         NotificationCategory category,
         boolean inAppEnabled,
         boolean emailEnabled,
+        boolean smsEnabled,
+        boolean pushEnabled,
         boolean essential
 ) {
     public static NotificationPreferenceItemResponse from(NotificationPreference preference) {
@@ -14,16 +16,13 @@ public record NotificationPreferenceItemResponse(
                 preference.getCategory(),
                 preference.isInAppEnabled(),
                 preference.isEmailEnabled(),
+                preference.isSmsEnabled(),
+                preference.isPushEnabled(),
                 preference.getCategory().isEssential()
         );
     }
 
     public static NotificationPreferenceItemResponse defaults(NotificationCategory category) {
-        return new NotificationPreferenceItemResponse(
-                category,
-                true,
-                true,
-                category.isEssential()
-        );
+        return new NotificationPreferenceItemResponse(category, true, true, true, true, category.isEssential());
     }
 }

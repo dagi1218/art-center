@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -54,6 +55,9 @@ class BuyNowServiceTest {
     private IdempotencyService idempotencyService;
 
     @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    @Mock
     private Artwork artwork;
 
     private BuyNowService buyNowService;
@@ -71,7 +75,8 @@ class BuyNowServiceTest {
                 artworkRepository,
                 currentUserPort,
                 eligibilityValidator,
-                idempotencyService
+                idempotencyService,
+                eventPublisher
         );
 
         now = Instant.now();

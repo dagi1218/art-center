@@ -8,6 +8,9 @@ import com.artcenter.auction.domain.Bid;
 import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.communication.application.LifecycleNotificationType;
+import org.springframework.context.ApplicationEventPublisher;
+import org.mockito.ArgumentCaptor;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,9 @@ class AuctionOutcomeServiceTest {
 
     @Mock
     private BidRepository bidRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private AuctionOutcomeService outcomeService;
@@ -96,6 +102,12 @@ class AuctionOutcomeServiceTest {
         assertThat(auction.getWinningAmount())
                 .isEqualByComparingTo("175.00");
         assertThat(auction.getClosedAt()).isEqualTo(now);
+        ArgumentCaptor<AuctionLifecycleEvent> eventCaptor =
+                ArgumentCaptor.forClass(AuctionLifecycleEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().auctionId()).isEqualTo(auctionId);
+        assertThat(eventCaptor.getValue().type()).isEqualTo(LifecycleNotificationType.AUCTION_CLOSED);
+        assertThat(eventCaptor.getValue().eventId()).isNotNull();
     }
 
     @Test

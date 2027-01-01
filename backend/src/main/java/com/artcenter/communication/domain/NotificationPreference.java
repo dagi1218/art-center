@@ -38,6 +38,12 @@ public class NotificationPreference {
     @Column(name = "email_enabled", nullable = false)
     private boolean emailEnabled;
 
+    @Column(name = "sms_enabled", nullable = false)
+    private boolean smsEnabled;
+
+    @Column(name = "push_enabled", nullable = false)
+    private boolean pushEnabled;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -50,6 +56,8 @@ public class NotificationPreference {
         this.category = category;
         this.inAppEnabled = true;
         this.emailEnabled = true;
+        this.smsEnabled = true;
+        this.pushEnabled = true;
     }
 
     @PrePersist
@@ -82,9 +90,35 @@ public class NotificationPreference {
         return emailEnabled;
     }
 
-    public void update(boolean inAppEnabled, boolean emailEnabled) {
+    public boolean isSmsEnabled() {
+        return smsEnabled;
+    }
+
+    public boolean isPushEnabled() {
+        return pushEnabled;
+    }
+
+    public boolean isEnabled(NotificationChannel channel, boolean mandatory) {
+        if (mandatory) {
+            return true;
+        }
+        return switch (channel) {
+            case EMAIL -> emailEnabled;
+            case SMS -> smsEnabled;
+            case PUSH -> pushEnabled;
+            case IN_APP -> isInAppEnabled();
+        };
+    }
+
+    public void update(boolean inAppEnabled, boolean emailEnabled, boolean smsEnabled, boolean pushEnabled) {
         this.inAppEnabled = category.isEssential() || inAppEnabled;
         this.emailEnabled = emailEnabled;
+        this.smsEnabled = smsEnabled;
+        this.pushEnabled = pushEnabled;
         this.updatedAt = Instant.now();
+    }
+
+    public void update(boolean inAppEnabled, boolean emailEnabled) {
+        update(inAppEnabled, emailEnabled, smsEnabled, pushEnabled);
     }
 }

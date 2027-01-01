@@ -18,6 +18,7 @@ import com.artcenter.identity.application.CurrentUserPort;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +44,7 @@ public class AuctionService {
     private final AuctionPricingValidator pricingValidator;
     private final ArtworkStatusService artworkStatusService;
     private final ArtworkVisibilityPolicy visibilityPolicy;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AuctionService(
             AuctionRepository auctionRepository,
@@ -50,7 +52,8 @@ public class AuctionService {
             CurrentUserPort currentUserPort,
             AuctionPricingValidator pricingValidator,
             ArtworkStatusService artworkStatusService,
-            ArtworkVisibilityPolicy visibilityPolicy
+            ArtworkVisibilityPolicy visibilityPolicy,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.auctionRepository = auctionRepository;
         this.artworkRepository = artworkRepository;
@@ -58,6 +61,7 @@ public class AuctionService {
         this.pricingValidator = pricingValidator;
         this.artworkStatusService = artworkStatusService;
         this.visibilityPolicy = visibilityPolicy;
+        this.eventPublisher = eventPublisher;
     }
 
     /** Cross-module query used by artwork archival to respect active auction commitments. */
@@ -204,6 +208,9 @@ public class AuctionService {
         Auction savedAuction = auctionRepository.save(auction);
         artworkStatusService.transitionAuctionParticipation(artwork.getId(), AuctionParticipationStatus.PENDING_REVIEW,
                 "Auction listing submitted for review.");
+        AuctionLifecycleEvents.publish(eventPublisher, savedAuction.getId(),
+                com.artcenter.communication.application.LifecycleNotificationType.AUCTION_CREATED,
+                "created", null, null);
 
         return AuctionResponse.from(savedAuction);
     }

@@ -90,7 +90,7 @@ public class NotificationEmailDeliveryService {
         NotificationPreference preference = preferenceRepository
                 .findByRecipientIdAndCategory(delivery.getRecipientId(), notification.getCategory())
                 .orElse(null);
-        if (preference != null && !preference.isEmailEnabled()) {
+        if (preference != null && !preference.isEmailEnabled() && !notification.isMandatory()) {
             delivery.markSkipped(now);
             return;
         }

@@ -64,6 +64,7 @@ public class NotificationPreferencesService {
         Map<NotificationCategory, Boolean> seen = new EnumMap<>(NotificationCategory.class);
         for (NotificationPreferenceUpdate update : request.categories()) {
             if (update.category() == null || update.inAppEnabled() == null || update.emailEnabled() == null
+                    || update.smsEnabled() == null || update.pushEnabled() == null
                     || seen.putIfAbsent(update.category(), Boolean.TRUE) != null) {
                 throw new DomainException(
                         HttpStatus.BAD_REQUEST,
@@ -75,7 +76,7 @@ public class NotificationPreferencesService {
             NotificationPreference preference = preferenceRepository
                     .findByRecipientIdAndCategory(recipientId, update.category())
                     .orElseGet(() -> new NotificationPreference(recipientId, update.category()));
-            preference.update(update.inAppEnabled(), update.emailEnabled());
+            preference.update(update.inAppEnabled(), update.emailEnabled(), update.smsEnabled(), update.pushEnabled());
             preferenceRepository.save(preference);
         }
 

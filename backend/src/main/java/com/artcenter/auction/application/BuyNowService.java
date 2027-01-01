@@ -15,6 +15,7 @@ import com.artcenter.common.idempotency.application.IdempotencyResult;
 import com.artcenter.common.idempotency.application.IdempotencyService;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
 import com.artcenter.identity.application.CurrentUserPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -31,19 +32,22 @@ public class BuyNowService {
     private final CurrentUserPort currentUserPort;
     private final BidEligibilityValidator eligibilityValidator;
     private final IdempotencyService idempotencyService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public BuyNowService(
             AuctionRepository auctionRepository,
             ArtworkRepository artworkRepository,
             CurrentUserPort currentUserPort,
             BidEligibilityValidator eligibilityValidator,
-            IdempotencyService idempotencyService
+            IdempotencyService idempotencyService,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.auctionRepository = auctionRepository;
         this.artworkRepository = artworkRepository;
         this.currentUserPort = currentUserPort;
         this.eligibilityValidator = eligibilityValidator;
         this.idempotencyService = idempotencyService;
+        this.eventPublisher = eventPublisher;
     }
 
     public IdempotencyResult<BuyNowResponse> buyNow(
@@ -152,6 +156,9 @@ public class BuyNowService {
                 auction.getBuyNowPrice(),
                 now
         );
+        AuctionLifecycleEvents.publish(eventPublisher, auction.getId(),
+                com.artcenter.communication.application.LifecycleNotificationType.AUCTION_CLOSED,
+                "closed", null, null);
 
         return new BuyNowResponse(
                 auction.getId(),

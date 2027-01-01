@@ -3,6 +3,7 @@ package com.artcenter.communication.application;
 import com.artcenter.communication.domain.Notification;
 import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.communication.infrastructure.NotificationRepository;
+import com.artcenter.communication.infrastructure.NotificationAuditRepository;
 import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +28,9 @@ class NotificationGenerationServiceTest {
 
     @Autowired
     private NotificationRepository notificationRepository;
+
+    @Autowired
+    private NotificationAuditRepository notificationAuditRepository;
 
     @Autowired
     private UserAccountRepository userAccountRepository;
@@ -130,6 +134,38 @@ class NotificationGenerationServiceTest {
                 "EXHIBITION_PUBLISHED",
                 sharedEventId
         ))).isPresent();
+    }
+
+    @Test
+    void persistsLifecycleTraceAndDispatchAuditWithTheNotification() {
+        UserAccount recipient = createPersistedUser("trace");
+        String sourceEventId = UUID.randomUUID().toString();
+        String entityId = UUID.randomUUID().toString();
+        String correlationId = UUID.randomUUID().toString();
+
+        UUID notificationId = notificationGenerationPort.generate(new GenerateNotificationCommand(
+                recipient.getId(),
+                NotificationCategory.AUCTIONS,
+                "You won the auction",
+                "Payment is due soon.",
+                "AUCTION_WINNER",
+                sourceEventId,
+                entityId,
+                correlationId,
+                "v2",
+                true
+        )).orElseThrow();
+
+        Notification saved = notificationRepository.findById(notificationId).orElseThrow();
+        assertThat(saved.getSourceEventType()).isEqualTo("AUCTION_WINNER");
+        assertThat(saved.getSourceEventId()).isEqualTo(sourceEventId);
+        assertThat(saved.getEntityId()).isEqualTo(entityId);
+        assertThat(saved.getCorrelationId()).isEqualTo(correlationId);
+        assertThat(saved.getTemplateVersion()).isEqualTo("v2");
+        assertThat(saved.isMandatory()).isTrue();
+        assertThat(notificationAuditRepository.findAll())
+                .filteredOn(audit -> audit.getNotificationId().equals(notificationId))
+                .hasSize(1);
     }
 
     @Test

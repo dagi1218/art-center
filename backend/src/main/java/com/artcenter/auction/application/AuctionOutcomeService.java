@@ -7,6 +7,7 @@ import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
 
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -17,13 +18,16 @@ public class AuctionOutcomeService {
 
     private final AuctionRepository auctionRepository;
     private final BidRepository bidRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AuctionOutcomeService(
             AuctionRepository auctionRepository,
-            BidRepository bidRepository
+            BidRepository bidRepository,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.auctionRepository = auctionRepository;
         this.bidRepository = bidRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -53,6 +57,9 @@ public class AuctionOutcomeService {
 
         if (highestBid == null) {
             auction.closeWithoutWinner(now);
+            AuctionLifecycleEvents.publish(eventPublisher, auction.getId(),
+                    com.artcenter.communication.application.LifecycleNotificationType.AUCTION_CLOSED,
+                    "closed", null, null);
             return true;
         }
 
@@ -62,6 +69,9 @@ public class AuctionOutcomeService {
 
         if (!reserveMet) {
             auction.closeWithoutWinner(now);
+            AuctionLifecycleEvents.publish(eventPublisher, auction.getId(),
+                    com.artcenter.communication.application.LifecycleNotificationType.AUCTION_CLOSED,
+                    "closed", null, null);
             return true;
         }
 
@@ -71,6 +81,9 @@ public class AuctionOutcomeService {
                 highestBid.getAmount(),
                 now
         );
+        AuctionLifecycleEvents.publish(eventPublisher, auction.getId(),
+                com.artcenter.communication.application.LifecycleNotificationType.AUCTION_CLOSED,
+                "closed", null, null);
 
         return true;
     }
