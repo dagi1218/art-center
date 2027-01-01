@@ -127,6 +127,20 @@ class ExhibitionServiceWorkflowTest {
     }
 
     @Test
+    void accessibleExhibitionListsOnlyAcceptedArtworksInSlotOrder() {
+        ExhibitionResponse publicExhibition = exhibition("PUBLIC", "ACTIVE", curatorId, false);
+        doReturn(List.of(publicExhibition)).when(jdbc).query(contains("SELECT * FROM exhibitions"),
+                any(RowMapper.class), eq(exhibitionId));
+        doReturn(List.of(artworkId)).when(jdbc).query(contains("SELECT artwork_id"),
+                any(RowMapper.class), eq(exhibitionId));
+
+        var artworkIds = service.participatingArtworkIds(exhibitionId);
+
+        org.assertj.core.api.Assertions.assertThat(artworkIds).containsExactly(artworkId);
+        verify(jdbc).query(contains("status = 'ACCEPTED'"), any(RowMapper.class), eq(exhibitionId));
+    }
+
+    @Test
     void organizerCanChangeVisibilityAndTheChangeIsRecorded() {
         when(users.requireCurrentUser()).thenReturn(user(curatorId, "CURATOR"));
         stubExhibition(exhibition("UNLISTED", "ACTIVE", curatorId, false));

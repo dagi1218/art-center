@@ -7,6 +7,8 @@
 | Invitation eligibility, open-call submissions, and ART-3 artwork ownership/eligibility boundary | `ExhibitionServiceWorkflowTest` |
 | Every allowed lifecycle transition and a blocked transition | `ExhibitionServiceWorkflowTest` |
 | Public, unlisted, and private direct access; public discovery excludes non-public shows | `ExhibitionServiceWorkflowTest` |
+| Visitor favorites are idempotent; purchase interest requires an accepted artwork and creates no reservation or transaction | `ExhibitionEngagementServiceTest` |
+| Visitor purchase interest is restricted to selected artworks and exhibition visibility | `ExhibitionEngagementServiceTest` |
 | Audit records for lifecycle changes and visibility operations | `ExhibitionServiceWorkflowTest` |
 | ART-7 institutional authorization integration | `ExhibitionSelectionServiceTest` |
 | ART-8 public exhibition discovery contract | `ExhibitionServiceWorkflowTest` |
