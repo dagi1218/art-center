@@ -6,16 +6,8 @@ import * as THREE from "three";
 
 interface GalleryRoom3DProps {
   exhibitionId: string;
+  works: Array<{ id: string; title: string; artistName: string; imageUrl: string; medium: string }>;
 }
-
-const SAMPLE_WORKS = [
-  { id: "aw01", title: "Morning over Entoto", artist: "Selam Tesfaye", img: "/images/artworks/art-01.jpg" },
-  { id: "aw02", title: "The Quiet Harvest", artist: "Meron Bekele", img: "/images/artworks/art-02.jpg" },
-  { id: "aw03", title: "Blue Hour in Piassa", artist: "Yonas Alemu", img: "/images/artworks/art-03.jpg" },
-  { id: "aw09", title: "Highland Bloom", artist: "Kidus Haile", img: "/images/artworks/art-09.jpg" },
-  { id: "aw10", title: "After the Rain, Bole", artist: "Kidus Haile", img: "/images/artworks/art-10.jpg" },
-  { id: "aw12", title: "Fasika Light", artist: "Ruth Assefa", img: "/images/artworks/art-12.jpg" },
-];
 
 function hasWebGLSupport(): boolean {
   if (typeof window === "undefined") return true;
@@ -27,7 +19,7 @@ function hasWebGLSupport(): boolean {
   }
 }
 
-export default function GalleryRoom3D({ exhibitionId }: GalleryRoom3DProps) {
+export default function GalleryRoom3D({ exhibitionId, works }: GalleryRoom3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglError] = useState(() => !hasWebGLSupport());
 
@@ -74,8 +66,8 @@ export default function GalleryRoom3D({ exhibitionId }: GalleryRoom3DProps) {
     scene.add(backWall);
 
     const loader = new THREE.TextureLoader();
-    SAMPLE_WORKS.forEach((work, idx) => {
-      const tex = loader.load(work.img);
+    works.forEach((work, idx) => {
+      const tex = loader.load(work.imageUrl);
       tex.colorSpace = THREE.SRGBColorSpace;
       const frame = new THREE.Mesh(
         new THREE.BoxGeometry(2.1, 2.6, 0.08),
@@ -87,7 +79,7 @@ export default function GalleryRoom3D({ exhibitionId }: GalleryRoom3DProps) {
       );
       art.position.z = 0.05;
       frame.add(art);
-      const col = idx - (SAMPLE_WORKS.length - 1) / 2;
+      const col = idx - (works.length - 1) / 2;
       frame.position.set(col * 2.5, 2.0, -9.85);
       scene.add(frame);
     });
@@ -158,7 +150,7 @@ export default function GalleryRoom3D({ exhibitionId }: GalleryRoom3DProps) {
       renderer.dispose();
       dom.remove();
     };
-  }, [webglError]);
+  }, [webglError, works]);
 
   if (webglError) {
     return (
@@ -185,6 +177,11 @@ export default function GalleryRoom3D({ exhibitionId }: GalleryRoom3DProps) {
           <p className="text-xs opacity-70">Drag to look · W / S or Arrow keys to walk</p>
         </div>
       </div>
+      {works.length === 0 ? (
+        <div className="absolute inset-0 grid place-items-center pointer-events-none">
+          <p className="glass rounded-2xl px-6 py-4 text-sm">No artworks have been selected for this exhibition yet.</p>
+        </div>
+      ) : null}
     </main>
   );
 }

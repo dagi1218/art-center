@@ -117,16 +117,17 @@ class ExhibitionProposalServiceTest {
         when(users.requireCurrentUser()).thenReturn(curator);
         UUID exhibitionId = UUID.randomUUID();
         ExhibitionResponse created = new ExhibitionResponse(exhibitionId, "New Voices", "A group show.",
-                "PHYSICAL", "CURATOR", curator.id(), curator.id(), curator.id(), "PUBLIC", "DRAFT",
+                "3D", "CURATOR", curator.id(), curator.id(), curator.id(), "PUBLIC", "DRAFT",
                 null, null, false, Instant.now(), Instant.now());
         doReturn(List.of(created)).when(jdbc)
                 .query(any(String.class), any(RowMapper.class), any(UUID.class));
 
         ExhibitionResponse response = service.create(new ExhibitionRequest(
-                "New Voices", "A group show.", "PHYSICAL", "CURATOR", curator.id(), curator.id(),
+                "New Voices", "A group show.", "3D", "CURATOR", curator.id(), curator.id(),
                 "PUBLIC", null, null, false));
 
         assertThat(response.status()).isEqualTo("DRAFT");
+        assertThat(response.format()).isEqualTo("3D");
         assertThat(response.organizerId()).isEqualTo(curator.id());
         verify(jdbc).update(contains("INSERT INTO exhibitions"), any(Object[].class));
         verify(institutionAuthorization, never()).requireCanOrganizeExhibition(any(), any());

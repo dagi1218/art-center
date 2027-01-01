@@ -2434,22 +2434,6 @@ paths:
         "204": { description: Favorite removed idempotently }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
-  /exhibitions/{exhibitionId}/artworks:
-    get:
-      summary: List accepted artwork IDs in an accessible exhibition (ART-61)
-      tags: [Exhibitions]
-      parameters:
-        - $ref: "#/components/parameters/ExhibitionId"
-      responses:
-        "200":
-          description: Accepted exhibition artworks in wall-slot order
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { type: string, format: uuid }
-        "404": { $ref: "#/components/responses/NotFound" }
-
   /exhibitions/{exhibitionId}/artworks/{artworkId}/interest:
     post:
       summary: Express non-binding purchase interest in participating artwork (ART-61)
@@ -2468,19 +2452,20 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /exhibitions/{exhibitionId}/room:
+  /exhibitions/{exhibitionId}/artworks:
     get:
-      summary: Retrieve curated artworks and slot coordinates for 2D/3D exhibition rooms (ART-63)
+      summary: List selected artwork IDs for the exhibition's 2D or 3D room (ART-63)
       tags: [Exhibitions]
       parameters:
         - $ref: "#/components/parameters/ExhibitionId"
       responses:
         "200":
-          description: Ordered wall slots and artwork payloads for Three.js GalleryRoom3D
+          description: Accepted artwork IDs in wall-slot order; artwork details are read through the artwork API
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ExhibitionRoomFeed"
+                type: array
+                items: { type: string, format: uuid }
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -5967,7 +5952,8 @@ components:
         format:
           type: string
           maxLength: 40
-          example: PHYSICAL
+          description: Open-ended exhibition format label. The MVP provides 2D and 3D experiences; future labels remain valid.
+          examples: [2D, 3D]
         organizerType:
           type: string
           enum: [CURATOR, INSTITUTION]
@@ -6004,6 +5990,7 @@ components:
           maxLength: 5000
         format:
           type: string
+          description: Open-ended exhibition format label; 2D and 3D are supported by the MVP room experience.
           maxLength: 40
         proposedDetails:
           type: string
@@ -6046,6 +6033,7 @@ components:
           type: string
         format:
           type: string
+          description: Open-ended exhibition format label; the MVP renders 2D and 3D experiences while preserving room for future values.
         organizerType:
           type: string
           enum: [CURATOR, INSTITUTION]
