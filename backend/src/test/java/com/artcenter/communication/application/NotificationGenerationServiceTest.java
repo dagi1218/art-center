@@ -16,6 +16,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -109,6 +114,56 @@ class NotificationGenerationServiceTest {
         assertThat(notificationRepository
                 .findAllByRecipientIdAndDeletedAtIsNullOrderByCreatedAtDesc(recipient.getId()))
                 .hasSize(1);
+    }
+
+    @Test
+    void concurrentDeliveryOfTheSameEventCreatesOneNotificationAndAuditEntry() throws Exception {
+        UserAccount recipient = createPersistedUser("concurrent-dedupe");
+        GenerateNotificationCommand command = new GenerateNotificationCommand(
+                recipient.getId(),
+                NotificationCategory.AUCTIONS,
+                "Auction update",
+                "An auction you follow has changed.",
+                "AUCTION_UPDATED",
+                UUID.randomUUID().toString()
+        );
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<Optional<UUID>> first = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start concurrent notification delivery.");
+                }
+                return notificationGenerationPort.generate(command);
+            });
+            Future<Optional<UUID>> second = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start concurrent notification delivery.");
+                }
+                return notificationGenerationPort.generate(command);
+            });
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            Optional<UUID> firstResult = first.get(10, TimeUnit.SECONDS);
+            Optional<UUID> secondResult = second.get(10, TimeUnit.SECONDS);
+
+            assertThat(List.of(firstResult, secondResult).stream().filter(Optional::isPresent)).hasSize(1);
+            List<Notification> saved = notificationRepository
+                    .findAllByRecipientIdAndDeletedAtIsNullOrderByCreatedAtDesc(recipient.getId());
+            assertThat(saved).hasSize(1);
+            assertThat(notificationAuditRepository.findAll())
+                    .filteredOn(audit -> audit.getNotificationId().equals(saved.get(0).getId()))
+                    .hasSize(1);
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     @Test

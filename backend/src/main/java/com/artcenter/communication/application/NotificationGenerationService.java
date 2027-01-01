@@ -6,15 +6,19 @@ import com.artcenter.communication.infrastructure.NotificationRepository;
 import com.artcenter.communication.infrastructure.NotificationAuditRepository;
 import com.artcenter.identity.application.UserLookupPort;
 import com.artcenter.common.config.CorrelationIdFilter;
-import org.springframework.context.ApplicationEventPublisher;
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.MDC;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.stereotype.Service;
 
+import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -38,22 +42,56 @@ public class NotificationGenerationService implements NotificationGenerationPort
     private final NotificationAuditRepository notificationAuditRepository;
     private final UserLookupPort userLookupPort;
     private final ApplicationEventPublisher eventPublisher;
+    private final TransactionTemplate transactionTemplate;
 
     public NotificationGenerationService(
             NotificationRepository notificationRepository,
             NotificationAuditRepository notificationAuditRepository,
             UserLookupPort userLookupPort,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            PlatformTransactionManager transactionManager
     ) {
         this.notificationRepository = notificationRepository;
         this.notificationAuditRepository = notificationAuditRepository;
         this.userLookupPort = userLookupPort;
         this.eventPublisher = eventPublisher;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<UUID> generate(GenerateNotificationCommand command) {
+        try {
+            return transactionTemplate.execute(status -> generateInTransaction(command));
+        } catch (DataIntegrityViolationException ex) {
+            if (!isRecipientEventDuplicate(ex)) {
+                throw ex;
+            }
+            log.debug("Duplicate notification ignored after concurrent insert.");
+            return Optional.empty();
+        }
+    }
+
+    private boolean isRecipientEventDuplicate(Throwable failure) {
+        Throwable cause = failure;
+        while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation
+                    && "uq_notifications_recipient_source".equalsIgnoreCase(violation.getConstraintName())) {
+                return true;
+            }
+            if (cause instanceof SQLException sqlException
+                    && "23505".equals(sqlException.getSQLState())
+                    && sqlException.getMessage() != null
+                    && sqlException.getMessage().toLowerCase(Locale.ROOT)
+                    .contains("uq_notifications_recipient_source")) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+        return false;
+    }
+
+    private Optional<UUID> generateInTransaction(GenerateNotificationCommand command) {
         if (command == null || command.recipientId() == null || command.category() == null) {
             throw new IllegalArgumentException("Recipient ID and notification category are required.");
         }
@@ -86,37 +124,31 @@ public class NotificationGenerationService implements NotificationGenerationPort
             return Optional.empty();
         }
 
-        try {
-            Notification saved = notificationRepository.saveAndFlush(new Notification(
-                    UUID.randomUUID(),
-                    command.recipientId(),
-                    command.category(),
-                    title,
-                    body,
-                    sourceEventType,
-                    sourceEventId,
-                    entityId,
-                    correlationId,
-                    templateVersion,
-                    command.mandatory()
-            ));
-            notificationAuditRepository.save(new NotificationAudit(
-                    saved.getId(),
-                    saved.getRecipientId(),
-                    saved.getSourceEventType(),
-                    saved.getSourceEventId(),
-                    saved.getEntityId(),
-                    saved.getCorrelationId(),
-                    saved.getTemplateVersion(),
-                    saved.isMandatory()
-            ));
-            eventPublisher.publishEvent(new NotificationCreatedEvent(saved.getId(), saved.getRecipientId()));
-            return Optional.of(saved.getId());
-        } catch (DataIntegrityViolationException ex) {
-            // Concurrent retry hit uq_notifications_recipient_source; treat as idempotent no-op.
-            log.debug("Duplicate notification ignored: eventType={}", sourceEventType);
-            return Optional.empty();
-        }
+        Notification saved = notificationRepository.saveAndFlush(new Notification(
+                UUID.randomUUID(),
+                command.recipientId(),
+                command.category(),
+                title,
+                body,
+                sourceEventType,
+                sourceEventId,
+                entityId,
+                correlationId,
+                templateVersion,
+                command.mandatory()
+        ));
+        notificationAuditRepository.save(new NotificationAudit(
+                saved.getId(),
+                saved.getRecipientId(),
+                saved.getSourceEventType(),
+                saved.getSourceEventId(),
+                saved.getEntityId(),
+                saved.getCorrelationId(),
+                saved.getTemplateVersion(),
+                saved.isMandatory()
+        ));
+        eventPublisher.publishEvent(new NotificationCreatedEvent(saved.getId(), saved.getRecipientId()));
+        return Optional.of(saved.getId());
     }
 
     private String sanitizeRequired(String raw, String fieldName, int maxLength) {
