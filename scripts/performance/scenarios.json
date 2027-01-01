@@ -1,0 +1,90 @@
+{
+  "virtualUsers": 1000,
+  "durationSeconds": 300,
+  "thinkTimeMs": 2000,
+  "requestTimeoutMs": 10000,
+  "minimumSamplesPerScenario": 100,
+  "capacityTargetUsers": 1000,
+  "capacityMinimumDurationSeconds": 300,
+  "readWriteMix": "80:20",
+  "scenarios": [
+    {
+      "nfr": "NFR-P01",
+      "name": "standard-page",
+      "weight": 30,
+      "method": "GET",
+      "path": "/",
+      "thresholdMs": 2000,
+      "expectedStatus": [200]
+    },
+    {
+      "nfr": "NFR-P02",
+      "name": "ordinary-search",
+      "weight": 30,
+      "method": "GET",
+      "path": "/api/v1/discovery/search?q=landscape&page=0&size=20",
+      "thresholdMs": 2000,
+      "expectedStatus": [200]
+    },
+    {
+      "nfr": "NFR-P03",
+      "name": "artwork-metadata-update",
+      "weight": 10,
+      "method": "PATCH",
+      "path": "/api/v1/artworks/{{fixture.artworkId}}",
+      "headers": {
+        "Cookie": "artcenter_access={{fixture.accessToken}}"
+      },
+      "body": {
+        "title": "Performance verification artwork",
+        "description": "Metadata update workload",
+        "tags": ["performance"],
+        "medium": "Oil",
+        "dimensions": "20x30 cm",
+        "creationDate": "2020-01-01"
+      },
+      "thresholdMs": 2000,
+      "expectedStatus": [200]
+    },
+    {
+      "nfr": "NFR-P04",
+      "name": "auction-bid",
+      "weight": 10,
+      "method": "POST",
+      "path": "/api/v1/auctions/{{fixture.auctionId}}/bids",
+      "headers": {
+        "Cookie": "artcenter_access={{fixture.accessToken}}",
+        "Idempotency-Key": "{{uuid}}"
+      },
+      "body": {
+        "amount": "{{bidAmount}}"
+      },
+      "thresholdMs": 1000,
+      "expectedStatus": [201]
+    },
+    {
+      "nfr": "NFR-P05",
+      "name": "recommendations",
+      "weight": 5,
+      "method": "GET",
+      "path": "/api/v1/discovery/recommendations?limit=12",
+      "headers": {
+        "Cookie": "artcenter_access={{fixture.accessToken}}"
+      },
+      "thresholdMs": 3000,
+      "expectedStatus": [200],
+      "enabledIfEnv": "PERF_RECOMMENDATIONS_ENABLED"
+    },
+    {
+      "nfr": "NFR-P06",
+      "name": "thumbnail-delivery",
+      "weight": 15,
+      "method": "GET",
+      "path": "{{fixture.thumbnailUrl}}",
+      "latencyMetric": "max",
+      "thresholdMs": 3000,
+      "maxResponseBytes": 1048576,
+      "expectedStatus": [200]
+    }
+  ]
+}
