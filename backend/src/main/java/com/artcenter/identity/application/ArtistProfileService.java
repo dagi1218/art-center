@@ -13,7 +13,6 @@ import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
 import com.artcenter.identity.infrastructure.ArtistProfileRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
-import com.artcenter.identity.infrastructure.UserRoleRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -36,14 +35,13 @@ public class ArtistProfileService {
 
     private static final String ROLE_ARTIST = "ARTIST";
     private static final String ROLE_ADMIN = "ADMIN";
-    private static final String STATE_ACTIVE = "ACTIVE";
     private static final String VISIBILITY_PRIVATE = "PRIVATE";
 
     private final CurrentUserPort currentUserPort;
     private final ArtistProfileRepository profileRepository;
     private final ArtistApplicationRepository applicationRepository;
     private final UserAccountRepository userAccountRepository;
-    private final UserRoleRepository userRoleRepository;
+    private final ProfessionalCredentialStatusPort credentialStatuses;
     private final AuditTrailPort auditTrailPort;
     private final ProfessionalCredentialBadgeService credentialBadgeService;
 
@@ -52,7 +50,7 @@ public class ArtistProfileService {
             ArtistProfileRepository profileRepository,
             ArtistApplicationRepository applicationRepository,
             UserAccountRepository userAccountRepository,
-            UserRoleRepository userRoleRepository,
+            ProfessionalCredentialStatusPort credentialStatuses,
             AuditTrailPort auditTrailPort,
             ProfessionalCredentialBadgeService credentialBadgeService
     ) {
@@ -60,7 +58,7 @@ public class ArtistProfileService {
         this.profileRepository = profileRepository;
         this.applicationRepository = applicationRepository;
         this.userAccountRepository = userAccountRepository;
-        this.userRoleRepository = userRoleRepository;
+        this.credentialStatuses = credentialStatuses;
         this.auditTrailPort = auditTrailPort;
         this.credentialBadgeService = credentialBadgeService;
     }
@@ -226,7 +224,8 @@ public class ArtistProfileService {
 
     private AuthenticatedUserSummary requireApprovedArtist() {
         AuthenticatedUserSummary user = currentUserPort.requireCurrentUser();
-        if (!user.hasRole(ROLE_ARTIST)) {
+        if (!user.hasRole(ROLE_ARTIST)
+                || !credentialStatuses.getStatus(ProfessionalAccountType.ARTIST, user.id()).currentlyValid()) {
             throw new DomainException(
                     HttpStatus.FORBIDDEN,
                     "ARTIST_ROLE_REQUIRED",
@@ -237,9 +236,7 @@ public class ArtistProfileService {
     }
 
     private boolean hasActiveArtistRole(UUID userId) {
-        return userRoleRepository.findByUserIdAndRoleType(userId, ROLE_ARTIST)
-                .map(role -> STATE_ACTIVE.equalsIgnoreCase(role.getAuthorizationState()))
-                .orElse(false);
+        return credentialStatuses.getStatus(ProfessionalAccountType.ARTIST, userId).currentlyValid();
     }
 
     private ArtistProfile loadOrDefaultProfile(UUID artistId) {

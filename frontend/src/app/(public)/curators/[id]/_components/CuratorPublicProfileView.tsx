@@ -65,6 +65,11 @@ export function CuratorPublicProfileView({ curatorId }: { curatorId: string }) {
             </span>
           ))}
         </div>
+        {data.badges.length > 0 ? (
+          <p className="text-xs opacity-70">
+            Professional credentials do not verify artwork authenticity or guarantee transaction reliability.
+          </p>
+        ) : null}
         <h1 className="font-display text-4xl md:text-6xl">
           {data.affiliatedInstitution ?? "Independent Curator"}
         </h1>

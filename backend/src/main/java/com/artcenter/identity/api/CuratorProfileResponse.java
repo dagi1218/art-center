@@ -16,13 +16,19 @@ public record CuratorProfileResponse(
         Instant updatedAt
 ) {
     public static CuratorProfileResponse from(CuratorProfile profile) {
+        return from(profile, List.of());
+    }
+
+    public static CuratorProfileResponse from(
+            CuratorProfile profile,
+            List<ProfessionalCredentialBadgeResponse> badges
+    ) {
         return new CuratorProfileResponse(
                 profile.getUserId(),
                 profile.getCuratorialBio(),
                 profile.getAffiliatedInstitution(),
                 profile.getPortfolioUrls(),
-                List.of(new ProfessionalCredentialBadgeResponse(
-                        "CURATOR", "Authorized Curator", "APPROVED", ProfessionalCredentialBadgeResponse.SCOPE)),
+                badges,
                 profile.getAuthorizedAt(),
                 profile.getUpdatedAt()
         );

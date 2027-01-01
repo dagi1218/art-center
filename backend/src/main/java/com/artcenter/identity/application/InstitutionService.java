@@ -3,8 +3,9 @@ package com.artcenter.identity.application;
 import com.artcenter.admin.application.AuditTrailPort;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.identity.api.InstitutionProfileResponse;
-import com.artcenter.identity.api.InstitutionRequest;
 import com.artcenter.identity.api.InstitutionRepresentativeRequest;
+import com.artcenter.identity.api.InstitutionRepresentativeResponse;
+import com.artcenter.identity.api.InstitutionRequest;
 import com.artcenter.identity.domain.Institution;
 import com.artcenter.identity.domain.InstitutionRepresentative;
 import com.artcenter.identity.domain.InstitutionType;
@@ -12,9 +13,10 @@ import com.artcenter.identity.domain.RepresentativeScope;
 import com.artcenter.identity.domain.VerificationStatus;
 import com.artcenter.identity.infrastructure.InstitutionRepresentativeRepository;
 import com.artcenter.identity.infrastructure.InstitutionRepository;
-import org.springframework.http.HttpStatus;
+import com.artcenter.identity.infrastructure.UserRoleRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,17 +40,23 @@ public class InstitutionService {
     private final InstitutionRepresentativeRepository representativeRepository;
     private final CurrentUserPort currentUserPort;
     private final AuditTrailPort auditTrailPort;
+    private final UserRoleRepository userRoleRepository;
+    private final RoleAssignmentService roleAssignmentService;
 
     public InstitutionService(
             InstitutionRepository institutionRepository,
             InstitutionRepresentativeRepository representativeRepository,
             CurrentUserPort currentUserPort,
-            AuditTrailPort auditTrailPort
+            AuditTrailPort auditTrailPort,
+            UserRoleRepository userRoleRepository,
+            RoleAssignmentService roleAssignmentService
     ) {
         this.institutionRepository = institutionRepository;
         this.representativeRepository = representativeRepository;
         this.currentUserPort = currentUserPort;
         this.auditTrailPort = auditTrailPort;
+        this.userRoleRepository = userRoleRepository;
+        this.roleAssignmentService = roleAssignmentService;
     }
 
     public InstitutionProfileResponse createInstitution(InstitutionRequest request) {
@@ -92,6 +100,7 @@ public class InstitutionService {
                 user.id()
         );
         representativeRepository.save(creatorRep);
+        ensureActiveRepresentativeRole(user.id(), user.id());
 
         auditTrailPort.record(
                 user.id(),
@@ -103,7 +112,7 @@ public class InstitutionService {
                 saved.getName()
         );
 
-        return InstitutionProfileResponse.from(saved, true);
+        return InstitutionProfileResponse.from(saved, true, false);
     }
 
     @Transactional(readOnly = true)
@@ -121,9 +130,18 @@ public class InstitutionService {
 
         Optional<AuthenticatedUserSummary> caller = currentUserPort.findCurrentUser();
         Set<UUID> editableIds = caller
+                .filter(user -> user.hasRole("INSTITUTION_REP"))
                 .map(user -> representativeRepository.findAllByUserIdAndStatus(user.id(), "ACTIVE")
                         .stream()
                         .filter(InstitutionRepresentative::canEditProfile)
+                        .map(InstitutionRepresentative::getInstitutionId)
+                        .collect(Collectors.toSet()))
+                .orElse(Set.of());
+        Set<UUID> representativeManagementIds = caller
+                .filter(user -> user.hasRole("INSTITUTION_REP"))
+                .map(user -> representativeRepository.findAllByUserIdAndStatus(user.id(), "ACTIVE")
+                        .stream()
+                        .filter(rep -> rep.getPermissionScope() == RepresentativeScope.MANAGER)
                         .map(InstitutionRepresentative::getInstitutionId)
                         .collect(Collectors.toSet()))
                 .orElse(Set.of());
@@ -132,7 +150,8 @@ public class InstitutionService {
         return institutions.stream()
                 .map(inst -> InstitutionProfileResponse.from(
                         inst,
-                        isAdmin || editableIds.contains(inst.getId())
+                        isAdmin || editableIds.contains(inst.getId()),
+                        inst.isVerified() && representativeManagementIds.contains(inst.getId())
                 ))
                 .toList();
     }
@@ -156,6 +175,9 @@ public class InstitutionService {
     @Transactional(readOnly = true)
     public List<InstitutionProfileResponse> listMyInstitutions() {
         AuthenticatedUserSummary user = currentUserPort.requireCurrentUser();
+        if (!user.hasRole("INSTITUTION_REP")) {
+            return List.of();
+        }
         List<InstitutionRepresentative> memberships =
                 representativeRepository.findAllByUserIdAndStatus(user.id(), "ACTIVE");
         if (memberships.isEmpty()) {
@@ -168,12 +190,17 @@ public class InstitutionService {
                 .filter(InstitutionRepresentative::canEditProfile)
                 .map(InstitutionRepresentative::getInstitutionId)
                 .collect(Collectors.toSet());
+        Set<UUID> representativeManagementIds = memberships.stream()
+                .filter(rep -> rep.getPermissionScope() == RepresentativeScope.MANAGER)
+                .map(InstitutionRepresentative::getInstitutionId)
+                .collect(Collectors.toSet());
 
         return institutionRepository.findByIdInOrderByCreatedAtDesc(institutionIds)
                 .stream()
                 .map(inst -> InstitutionProfileResponse.from(
                         inst,
-                        user.hasRole("ADMIN") || editableIds.contains(inst.getId())
+                        user.hasRole("ADMIN") || editableIds.contains(inst.getId()),
+                        inst.isVerified() && representativeManagementIds.contains(inst.getId())
                 ))
                 .toList();
     }
@@ -187,11 +214,13 @@ public class InstitutionService {
                         "Institutional profile was not found."
                 ));
 
-        boolean canManage = currentUserPort.findCurrentUser()
-                .map(user -> canManageInstitution(user, institution.getId()))
+        Optional<AuthenticatedUserSummary> caller = currentUserPort.findCurrentUser();
+        boolean canManage = caller.map(user -> canManageInstitution(user, institution.getId())).orElse(false);
+        boolean canManageRepresentatives = caller
+                .map(user -> institution.isVerified() && canManageInstitutionRepresentatives(user, institution.getId()))
                 .orElse(false);
 
-        return InstitutionProfileResponse.from(institution, canManage);
+        return InstitutionProfileResponse.from(institution, canManage, canManageRepresentatives);
     }
 
     public InstitutionProfileResponse updateInstitution(UUID institutionId, InstitutionRequest request) {
@@ -244,22 +273,28 @@ public class InstitutionService {
                 "Updated institutional profile fields: " + saved.getName()
         );
 
-        return InstitutionProfileResponse.from(saved, true);
+        return InstitutionProfileResponse.from(saved, true,
+                saved.isVerified() && canManageInstitutionRepresentatives(user, institutionId));
     }
 
-    public void setRepresentative(UUID institutionId, InstitutionRepresentativeRequest request) {
+    @Transactional(readOnly = true)
+    public List<InstitutionRepresentativeResponse> listRepresentatives(UUID institutionId) {
         AuthenticatedUserSummary actor = currentUserPort.requireCurrentUser();
-        if (!actor.hasRole("INSTITUTION_REP")) {
-            throw new DomainException(HttpStatus.FORBIDDEN, "INSTITUTION_FORBIDDEN",
-                    "An active institution representative role is required.");
-        }
-        Institution institution = institutionRepository.findById(institutionId).orElseThrow(() -> new DomainException(
+        Institution institution = requireInstitution(institutionId);
+        institution.ensureVerifiedForPrivilegedAction();
+        requireInstitutionManager(actor, institutionId);
+        return representativeRepository.findAllByInstitutionIdOrderByAssignedAtAsc(institutionId)
+                .stream()
+                .map(InstitutionRepresentativeResponse::from)
+                .toList();
+    }
+
+    public InstitutionRepresentativeResponse setRepresentative(UUID institutionId, InstitutionRepresentativeRequest request) {
+        AuthenticatedUserSummary actor = currentUserPort.requireCurrentUser();
+        Institution institution = institutionRepository.findByIdForUpdate(institutionId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "INSTITUTION_NOT_FOUND", "Institutional profile was not found."));
-        InstitutionRepresentative manager = representativeRepository
-                .findByInstitutionIdAndUserIdAndStatus(institutionId, actor.id(), "ACTIVE")
-                .filter(rep -> rep.getPermissionScope() == RepresentativeScope.MANAGER)
-                .orElseThrow(() -> new DomainException(HttpStatus.FORBIDDEN, "INSTITUTION_FORBIDDEN",
-                        "Only an active institution manager can change representative permissions."));
+        institution.ensureVerifiedForPrivilegedAction();
+        requireInstitutionManager(actor, institutionId);
         RepresentativeScope scope;
         try {
             scope = RepresentativeScope.valueOf(request.permissionScope().trim().toUpperCase(Locale.ROOT));
@@ -276,12 +311,26 @@ public class InstitutionService {
                 .findByInstitutionIdAndUserId(institutionId, request.userId())
                 .orElseGet(() -> new InstitutionRepresentative(UUID.randomUUID(), institutionId,
                         request.userId(), scope, actor.id()));
+        boolean removingManager = representative.getStatus().equals("ACTIVE")
+                && representative.getPermissionScope() == RepresentativeScope.MANAGER
+                && (!"ACTIVE".equals(status) || scope != RepresentativeScope.MANAGER);
+        if (removingManager && representativeRepository.findAllByInstitutionIdAndStatus(institutionId, "ACTIVE")
+                .stream()
+                .filter(rep -> rep.getPermissionScope() == RepresentativeScope.MANAGER)
+                .count() <= 1) {
+            throw new DomainException(HttpStatus.CONFLICT, "LAST_INSTITUTION_MANAGER_REQUIRED",
+                    "An institution must retain at least one active manager.");
+        }
+        if ("ACTIVE".equals(status)) {
+            ensureActiveRepresentativeRole(request.userId(), actor.id());
+        }
         String previous = representative.getPermissionScope() + "/" + representative.getStatus();
         representative.changePermission(scope, status);
-        representativeRepository.save(representative);
+        InstitutionRepresentative saved = representativeRepository.save(representative);
         auditTrailPort.record(actor.id(), "INSTITUTION_REPRESENTATIVE_PERMISSION_CHANGED", "institution",
                 institutionId.toString(), previous, scope + "/" + status,
                 "Representative permissions updated by an active institution manager.");
+        return InstitutionRepresentativeResponse.from(saved);
     }
 
     /**
@@ -303,10 +352,48 @@ public class InstitutionService {
         if (user.hasRole("ADMIN")) {
             return true;
         }
+        if (!user.hasRole("INSTITUTION_REP")) {
+            return false;
+        }
         return representativeRepository
                 .findByInstitutionIdAndUserIdAndStatus(institutionId, user.id(), "ACTIVE")
                 .map(InstitutionRepresentative::canEditProfile)
                 .orElse(false);
+    }
+
+    private Institution requireInstitution(UUID institutionId) {
+        return institutionRepository.findById(institutionId)
+                .orElseThrow(() -> new DomainException(
+                        HttpStatus.NOT_FOUND,
+                        "INSTITUTION_NOT_FOUND",
+                        "Institutional profile was not found."
+                ));
+    }
+
+    private void requireInstitutionManager(AuthenticatedUserSummary actor, UUID institutionId) {
+        if (!canManageInstitutionRepresentatives(actor, institutionId)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "INSTITUTION_FORBIDDEN",
+                    "Only an active institution manager can change representative permissions.");
+        }
+    }
+
+    private boolean canManageInstitutionRepresentatives(AuthenticatedUserSummary actor, UUID institutionId) {
+        return actor.hasRole("INSTITUTION_REP") && representativeRepository
+                .findByInstitutionIdAndUserIdAndStatus(institutionId, actor.id(), "ACTIVE")
+                .filter(rep -> rep.getPermissionScope() == RepresentativeScope.MANAGER)
+                .isPresent();
+    }
+
+    private void ensureActiveRepresentativeRole(UUID userId, UUID actorId) {
+        var currentRole = userRoleRepository.findByUserIdAndRoleType(userId, "INSTITUTION_REP");
+        if (currentRole.isPresent() && !currentRole.get().isActive()) {
+            throw new DomainException(HttpStatus.CONFLICT, "INSTITUTION_REP_ROLE_INACTIVE",
+                    "An administrator must restore this institution representative role before it can be assigned.");
+        }
+        if (currentRole.isEmpty()) {
+            roleAssignmentService.assignRole(userId, "INSTITUTION_REP", "ACTIVE", actorId,
+                    "Institution representative permission assigned.");
+        }
     }
 
     private InstitutionType parseInstitutionType(String rawType) {

@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Star } from "lucide-react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import { GlassCard, StatusBanner } from "@/components/ui";
+import type { ReviewResponse } from "@/types/api";
 
 interface CredentialBadge {
   category: string;
@@ -13,16 +14,8 @@ interface CredentialBadge {
   scope: string;
 }
 
-interface ReviewItem {
-  id: string;
-  authorDisplayName: string;
-  rating: number;
-  comment?: string | null;
-  publishedAt: string;
-}
-
 interface ReviewPage {
-  items: ReviewItem[];
+  items: ReviewResponse[];
   totalElements: number;
 }
 
@@ -92,12 +85,18 @@ export function ArtistReviewsAndBadges({ artistId }: { artistId: string }) {
         </button>
       </div>
 
+      {(badgesQuery.data?.length ?? 0) > 0 ? (
+        <p className="text-xs opacity-70">
+          Professional credentials do not verify artwork authenticity or guarantee transaction reliability.
+        </p>
+      ) : null}
+
       {followNotice ? <StatusBanner tone="success">{followNotice}</StatusBanner> : null}
       {followErr ? <StatusBanner tone="error">{followErr}</StatusBanner> : null}
 
       <GlassCard className="p-6 md:p-8 space-y-4">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="font-display text-3xl">Verified collector reviews</h2>
+          <h2 className="font-display text-3xl">Transaction reviews</h2>
           <span className="label opacity-70">{reviewsQuery.data?.totalElements ?? 0} published</span>
         </div>
         {reviewsQuery.isLoading ? (
@@ -119,6 +118,9 @@ export function ArtistReviewsAndBadges({ artistId }: { artistId: string }) {
                 </div>
                 {review.comment ? (
                   <p className="text-sm opacity-80 leading-relaxed">{review.comment}</p>
+                ) : null}
+                {review.commissionId ? (
+                  <p className="text-xs opacity-60">Completed custom commission · {review.commissionId}</p>
                 ) : null}
                 <p className="text-xs opacity-55">
                   {new Date(review.publishedAt).toLocaleDateString()}

@@ -6,10 +6,10 @@ import com.artcenter.identity.domain.ApplicationStatus;
 import com.artcenter.identity.domain.CuratorApplication;
 import com.artcenter.identity.domain.CuratorApplicationHistoryEntry;
 import com.artcenter.identity.domain.CuratorProfile;
+import com.artcenter.identity.api.ProfessionalCredentialBadgeResponse;
 import com.artcenter.identity.infrastructure.CuratorApplicationHistoryRepository;
 import com.artcenter.identity.infrastructure.CuratorApplicationRepository;
 import com.artcenter.identity.infrastructure.CuratorProfileRepository;
-import com.artcenter.identity.infrastructure.UserRoleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,11 +46,11 @@ class CuratorApplicationReviewServiceTest {
     @Mock
     private RoleAssignmentService roleAssignmentService;
     @Mock
-    private UserRoleRepository userRoleRepository;
-    @Mock
     private AuditTrailPort auditTrailPort;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private ProfessionalCredentialBadgeService credentialBadgeService;
 
     private CuratorApplicationReviewService service;
 
@@ -68,9 +68,9 @@ class CuratorApplicationReviewServiceTest {
                 historyRepository,
                 curatorProfileRepository,
                 roleAssignmentService,
-                userRoleRepository,
                 auditTrailPort,
-                eventPublisher
+                eventPublisher,
+                credentialBadgeService
         );
         adminUser = new AuthenticatedUserSummary(
                 adminId, "admin@artcenter.test", true, true, "ACTIVE", Set.of("ADMIN")
@@ -118,6 +118,8 @@ class CuratorApplicationReviewServiceTest {
         assertEquals("REJECTED", response.status());
         verify(roleAssignmentService, never()).assignRole(any(), any(), any(), any(), any());
         verify(curatorProfileRepository, never()).save(any());
+        verify(auditTrailPort).record(eq(adminId), eq("CURATOR_APPLICATION_REJECTED"),
+                eq("curator_application"), eq(applicationId.toString()), eq("PENDING"), eq("REJECTED"), any());
         verify(eventPublisher).publishEvent(any(CuratorApplicationDecisionEvent.class));
     }
 
@@ -143,5 +145,28 @@ class CuratorApplicationReviewServiceTest {
                 () -> service.decide(applicationId, "APPROVE", "Attempt"));
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
         verify(applicationRepository, never()).findById(any());
+    }
+
+    @Test
+    void publicProfileUsesCurrentCredentialBadgeState() {
+        when(credentialBadgeService.forUser(applicantId)).thenReturn(List.of(new ProfessionalCredentialBadgeResponse(
+                "CURATOR", "Authorized Curator", "APPROVED", ProfessionalCredentialBadgeResponse.SCOPE)));
+        when(curatorProfileRepository.findById(applicantId)).thenReturn(Optional.of(new CuratorProfile(
+                applicantId, "Curatorial bio", "Gallery", List.of(), adminId)));
+
+        var response = service.getPublicProfile(applicantId);
+
+        assertEquals(1, response.badges().size());
+        assertEquals("CURATOR", response.badges().get(0).category());
+    }
+
+    @Test
+    void publicProfileIsHiddenWhenCurrentCredentialIsInvalid() {
+        when(credentialBadgeService.forUser(applicantId)).thenReturn(List.of());
+
+        DomainException ex = assertThrows(DomainException.class, () -> service.getPublicProfile(applicantId));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(curatorProfileRepository, never()).findById(applicantId);
     }
 }

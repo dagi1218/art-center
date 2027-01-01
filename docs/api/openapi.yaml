@@ -848,10 +848,34 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   /institutions/{institutionId}/representatives:
-    post:
-      summary: Assign, update, or revoke an institutional representative permission (ART-69, ART-62)
+    get:
+      summary: List institutional representatives and their current permissions (FR-GOV-005)
       x-required-roles: [INSTITUTION_REP]
-      description: Requires an active MANAGER representative. Exhibition operations re-check current institution verification, active representative status, scope, and role on every request.
+      description: Requires an active MANAGER representative and a VERIFIED institution. Revoked representatives remain visible for permission history.
+      tags: [Onboarding]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/InstitutionId"
+      responses:
+        "200":
+          description: Institutional representatives
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstitutionRepresentative"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      summary: Assign, update, or revoke an institutional representative permission (FR-GOV-005, ART-69)
+      x-required-roles: [INSTITUTION_REP]
+      description: Requires an active MANAGER representative and a VERIFIED institution. Representative actions re-check active role and institution-specific permission on every request.
       tags: [Onboarding]
       security:
         - CookieAuth: []
@@ -862,25 +886,22 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [userId, permissionScope, status]
-              properties:
-                userId:
-                  type: string
-                  format: uuid
-                permissionScope:
-                  type: string
-                  enum: [MANAGER, CURATOR_DELEGATE, VIEWER]
-                status:
-                  type: string
-                  enum: [ACTIVE, REVOKED]
+                $ref: "#/components/schemas/InstitutionRepresentativeRequest"
       responses:
         "201":
-          description: Representative assigned
+          description: Representative permission saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstitutionRepresentative"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /artists/{artistId}:
     get:
@@ -2788,7 +2809,7 @@ paths:
     post:
       summary: Submit a review of the other participant after mutual transaction completion (ART-9, FR-REV-001)
       description: >
-        Only the buyer or artist in a `COMPLETED` transaction may submit one review of the other participant. Each participant may submit at most one review per transaction. Written feedback is optional.
+        Only the buyer or artist in a `COMPLETED` direct sale or custom commission transaction may submit one review of the other participant. Each participant may submit at most one review per transaction. Written feedback is optional. Commission reviews include `commissionId` so they can be identified as transaction feedback and are not an artwork authenticity claim.
         [ART-118 Open Policy Flag]: Confirm anonymization label ("Deleted User") if reviewer later deletes account.
       tags: [Trust]
       security:
@@ -4714,7 +4735,7 @@ components:
 
     InstitutionProfile:
       type: object
-      required: [id, name, institutionType, location, description, verificationStatus, verifiedPrivilegesEnabled, badges, canManage]
+      required: [id, name, institutionType, location, description, verificationStatus, verifiedPrivilegesEnabled, badges, canManage, canManageRepresentatives]
       properties:
         id:
           type: string
@@ -4742,6 +4763,9 @@ components:
             $ref: "#/components/schemas/ProfessionalCredentialBadge"
         canManage:
           type: boolean
+        canManageRepresentatives:
+          type: boolean
+          description: True only for an active MANAGER representative of this institution.
         createdById:
           type: string
           format: uuid
@@ -4749,6 +4773,44 @@ components:
           type: string
           format: date-time
         updatedAt:
+          type: string
+          format: date-time
+
+    InstitutionRepresentativeRequest:
+      type: object
+      required: [userId, permissionScope, status]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        permissionScope:
+          type: string
+          enum: [MANAGER, CURATOR_DELEGATE, VIEWER]
+        status:
+          type: string
+          enum: [ACTIVE, REVOKED]
+
+    InstitutionRepresentative:
+      type: object
+      required: [institutionId, userId, permissionScope, status, assignedAt]
+      properties:
+        institutionId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        permissionScope:
+          type: string
+          enum: [MANAGER, CURATOR_DELEGATE, VIEWER]
+        status:
+          type: string
+          enum: [ACTIVE, REVOKED]
+        assignedById:
+          type: string
+          format: uuid
+          nullable: true
+        assignedAt:
           type: string
           format: date-time
 
@@ -6058,6 +6120,11 @@ components:
         transactionId:
           type: string
           format: uuid
+        commissionId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Present when this review describes a completed custom commission transaction.
         reviewerId:
           type: string
           format: uuid

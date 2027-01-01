@@ -4,6 +4,8 @@ import com.artcenter.artwork.domain.Artwork;
 import com.artcenter.artwork.domain.Visibility;
 import com.artcenter.artwork.infrastructure.ArtworkRepository;
 import com.artcenter.identity.domain.ArtistProfile;
+import com.artcenter.identity.domain.ArtistApplication;
+import com.artcenter.identity.infrastructure.ArtistApplicationRepository;
 import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.ArtistProfileRepository;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
@@ -46,6 +48,9 @@ class NfrAccessControlIntegrationTest {
 
     @Autowired
     private ArtistProfileRepository artistProfileRepository;
+
+    @Autowired
+    private ArtistApplicationRepository artistApplicationRepository;
 
     @Autowired
     private ArtworkRepository artworkRepository;
@@ -161,6 +166,7 @@ class NfrAccessControlIntegrationTest {
     @Test
     void privateArtistProfilesAndAdminOperationsRejectUnauthorizedCallers() throws Exception {
         UserAccount artist = user("nfr-profile", "ARTIST");
+        approveArtist(artist);
         UserAccount buyer = user("nfr-buyer", "BUYER");
         UserAccount admin = user("nfr-admin", "ADMIN");
         Cookie buyerCookie = NfrIntegrationSupport.accessCookie(mockMvc, buyer.getEmail());
@@ -217,5 +223,13 @@ class NfrAccessControlIntegrationTest {
                 NfrIntegrationSupport.uniqueEmail(prefix),
                 role
         );
+    }
+
+    private void approveArtist(UserAccount artist) {
+        ArtistApplication application = new ArtistApplication(
+                UUID.randomUUID(), artist.getId(), "NFR Artist", "Addis Ababa", "Oil",
+                null, List.of(), "Approved artist profile for NFR access testing.", true, null);
+        application.approve(UUID.randomUUID(), "Approved for NFR access testing.");
+        artistApplicationRepository.save(application);
     }
 }

@@ -19,11 +19,20 @@ public record InstitutionProfileResponse(
         boolean verifiedPrivilegesEnabled,
         java.util.List<ProfessionalCredentialBadgeResponse> badges,
         boolean canManage,
+        boolean canManageRepresentatives,
         UUID createdById,
         Instant createdAt,
         Instant updatedAt
 ) {
     public static InstitutionProfileResponse from(Institution institution, boolean canManage) {
+        return from(institution, canManage, false);
+    }
+
+    public static InstitutionProfileResponse from(
+            Institution institution,
+            boolean canManage,
+            boolean canManageRepresentatives
+    ) {
         return new InstitutionProfileResponse(
                 institution.getId(),
                 institution.getName(),
@@ -36,6 +45,7 @@ public record InstitutionProfileResponse(
                 institution.isVerified()?java.util.List.of(new ProfessionalCredentialBadgeResponse(
                         "INSTITUTION","Verified Institution","VERIFIED",ProfessionalCredentialBadgeResponse.SCOPE)):java.util.List.of(),
                 canManage,
+                canManageRepresentatives,
                 institution.getCreatedById(),
                 institution.getCreatedAt(),
                 institution.getUpdatedAt()
