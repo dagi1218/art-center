@@ -22,6 +22,7 @@ public record UpdateCommissionRequest(
     public enum Action {
         PROPOSE_TERMS,
         ACCEPT,
+        DECLINE,
         UPDATE_PROGRESS,
         REQUEST_CANCELLATION,
         ACCEPT_CANCELLATION,

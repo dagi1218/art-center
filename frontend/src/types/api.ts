@@ -470,6 +470,7 @@ export interface CreateCommissionRequest {
 export type CommissionStatus =
   | "REQUESTED"
   | "PROPOSED"
+  | "DECLINED"
   | "AGREED"
   | "IN_PROGRESS"
   | "CANCELLATION_REQUESTED"
@@ -598,6 +599,7 @@ export interface DiscoveryPreferencesResponse {
 export type CommissionAction =
   | "PROPOSE_TERMS"
   | "ACCEPT"
+  | "DECLINE"
   | "UPDATE_PROGRESS"
   | "REQUEST_CANCELLATION"
   | "ACCEPT_CANCELLATION"

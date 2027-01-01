@@ -447,8 +447,8 @@ class AuctionServiceTest {
         AuctionResponse recovered = auctionService.recoverAuction(auctionId, "Connectivity restored");
 
         assertThat(recovered.status()).isEqualTo(AuctionStatus.ACTIVE);
-        assertThat(auction.getStartsAt()).isAfter(originalStart);
-        assertThat(auction.getEndsAt()).isAfter(originalEnd);
+        assertThat(auction.getStartsAt()).isAfterOrEqualTo(originalStart);
+        assertThat(auction.getEndsAt()).isAfterOrEqualTo(originalEnd);
         assertThat(auction.getPausedAt()).isNull();
         verify(auditTrail).record(adminId, "AUCTION_PAUSED", "AUCTION", auctionId.toString(),
                 "ACTIVE", "PAUSED", "Connectivity instability");

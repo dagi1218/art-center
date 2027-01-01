@@ -237,18 +237,36 @@ export function CommissionsPanel() {
                       >
                         Propose terms
                       </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => runAction(c.id, "DECLINE")}
+                        className="btn btn-line text-sm text-red-300 border-red-400/40"
+                      >
+                        Decline request
+                      </button>
                     </div>
                   )}
 
                   {isBuyer && c.status === "PROPOSED" && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => runAction(c.id, "ACCEPT")}
-                      className="btn btn-ink text-sm"
-                    >
-                      Accept proposed terms
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => runAction(c.id, "ACCEPT")}
+                        className="btn btn-ink text-sm"
+                      >
+                        Accept proposed terms
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => runAction(c.id, "DECLINE")}
+                        className="btn btn-line text-sm text-red-300 border-red-400/40"
+                      >
+                        Decline proposal
+                      </button>
+                    </div>
                   )}
 
                   {isArtist && (c.status === "AGREED" || c.status === "IN_PROGRESS") && (

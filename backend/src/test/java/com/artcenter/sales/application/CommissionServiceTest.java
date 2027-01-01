@@ -240,6 +240,41 @@ class CommissionServiceTest {
     }
 
     @Test
+    void artistCanDeclineARequestedCommission() {
+        CommissionRequest commission = createTestCommission();
+        UUID commissionId = commission.getId();
+        givenCurrentUser(artistId);
+        when(commissionRepository.findById(commissionId)).thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        CommissionResponse response = commissionService.updateCommission(
+                commissionId, new UpdateCommissionRequest(UpdateCommissionRequest.Action.DECLINE, null, null, null));
+
+        assertThat(response.status()).isEqualTo(CommissionStatus.DECLINED);
+        verify(historyRepository).save(org.mockito.ArgumentMatchers.argThat(history ->
+                history.getEventType().equals("REQUEST_DECLINED")));
+    }
+
+    @Test
+    void buyerCanDeclineProposedTerms() {
+        CommissionRequest commission = createTestCommission();
+        commission.proposeTerms(new BigDecimal("4500.00"));
+        UUID commissionId = commission.getId();
+        givenCurrentUser(buyerId);
+        when(commissionRepository.findById(commissionId)).thenReturn(Optional.of(commission));
+        when(commissionRepository.save(any(CommissionRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        CommissionResponse response = commissionService.updateCommission(
+                commissionId, new UpdateCommissionRequest(UpdateCommissionRequest.Action.DECLINE, null, null, null));
+
+        assertThat(response.status()).isEqualTo(CommissionStatus.DECLINED);
+        verify(historyRepository).save(org.mockito.ArgumentMatchers.argThat(history ->
+                history.getEventType().equals("PROPOSAL_DECLINED")));
+    }
+
+    @Test
     void updateCommission_artistShouldUpdateProgress() {
         CommissionRequest commission = createTestCommission();
         commission.proposeTerms(new BigDecimal("4500.00"));

@@ -96,6 +96,13 @@ public class CommissionRequest {
         this.status = CommissionStatus.AGREED;
     }
 
+    public void decline() {
+        if (status != CommissionStatus.REQUESTED && status != CommissionStatus.PROPOSED) {
+            throw new IllegalStateException("Only a pending request or proposal can be declined.");
+        }
+        this.status = CommissionStatus.DECLINED;
+    }
+
     public void updateProgress(String progressNote) {
         this.progressNote = progressNote;
         this.status = CommissionStatus.IN_PROGRESS;
