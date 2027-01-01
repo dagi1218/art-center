@@ -48,7 +48,8 @@ public class UserBlockService {
     @Transactional(readOnly = true)
     public boolean canInitiateDirectConversation(UUID senderId, UUID recipientId) {
         validateUsers(senderId, recipientId);
-        return !userBlockRepository.existsByBlockerIdAndBlockedId(recipientId, senderId);
+        return !userBlockRepository.existsByBlockerIdAndBlockedId(recipientId, senderId)
+                && !userBlockRepository.existsByBlockerIdAndBlockedId(senderId, recipientId);
     }
 
     @Transactional(readOnly = true)

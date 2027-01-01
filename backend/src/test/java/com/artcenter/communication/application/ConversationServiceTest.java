@@ -3,6 +3,7 @@ package com.artcenter.communication.application;
 import com.artcenter.communication.api.ConversationSummary;
 import com.artcenter.communication.domain.Conversation;
 import com.artcenter.communication.domain.ConversationParticipant;
+import com.artcenter.communication.domain.Message;
 import com.artcenter.communication.domain.UserBlockedException;
 import com.artcenter.communication.infrastructure.ConversationParticipantRepository;
 import com.artcenter.communication.infrastructure.ConversationRepository;
@@ -13,7 +14,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -162,5 +165,37 @@ class ConversationServiceTest {
 
         verify(participantRepository).findAllByUserIdAndArchived(userId, false);
         verify(participantRepository).findAllByUserIdAndArchived(userId, true);
+    }
+
+    @Test
+    void archivedConversationKeepsSharedParticipantsAndLatestMessageHistory() {
+        UUID userId = UUID.randomUUID();
+        UUID otherUserId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        Instant messageAt = Instant.parse("2026-12-30T10:15:00Z");
+        Conversation conversation = new Conversation(null, "archive-history-key");
+        ReflectionTestUtils.setField(conversation, "id", conversationId);
+        ReflectionTestUtils.setField(conversation, "updatedAt", messageAt);
+        ConversationParticipant archivedParticipant = new ConversationParticipant(conversation, userId);
+        archivedParticipant.setArchived(true);
+        ConversationParticipant otherParticipant = new ConversationParticipant(conversation, otherUserId);
+        Message latestMessage = mock(Message.class);
+        when(latestMessage.getContent()).thenReturn("The agreed delivery date is Friday.");
+        when(latestMessage.getCreatedAt()).thenReturn(messageAt);
+
+        when(participantRepository.findAllByUserIdAndArchived(userId, true)).thenReturn(List.of(archivedParticipant));
+        when(participantRepository.findAllByConversation_Id(conversationId))
+                .thenReturn(List.of(archivedParticipant, otherParticipant));
+        when(messageRepository.findFirstByConversation_IdOrderByCreatedAtDescIdDesc(conversationId))
+                .thenReturn(Optional.of(latestMessage));
+
+        var archived = conversationService.getArchivedConversations(userId);
+
+        assertEquals(1, archived.size());
+        assertEquals(conversationId, archived.get(0).id());
+        assertEquals(List.of(userId, otherUserId), archived.get(0).participantIds());
+        assertEquals("The agreed delivery date is Friday.", archived.get(0).lastMessagePreview());
+        assertEquals(messageAt, archived.get(0).lastMessageAt());
+        verify(messageRepository).findFirstByConversation_IdOrderByCreatedAtDescIdDesc(conversationId);
     }
 }

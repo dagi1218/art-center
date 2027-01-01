@@ -167,6 +167,38 @@ class MessageServiceTest {
     }
 
     @Test
+    void archivingDoesNotRemoveHistoryForEitherParticipant() {
+        UUID conversationId = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+        UUID otherUserId = UUID.randomUUID();
+        Conversation conversation = mock(Conversation.class);
+        when(conversation.getId()).thenReturn(conversationId);
+        when(conversationRepository.existsById(conversationId)).thenReturn(true);
+        when(participantRepository.existsByConversation_IdAndUserId(conversationId, requesterId)).thenReturn(true);
+        when(participantRepository.existsByConversation_IdAndUserId(conversationId, otherUserId)).thenReturn(true);
+
+        Message history = mock(Message.class);
+        when(history.getId()).thenReturn(UUID.randomUUID());
+        when(history.getConversation()).thenReturn(conversation);
+        when(history.getSenderId()).thenReturn(otherUserId);
+        when(history.getContent()).thenReturn("Delivery confirmed for Friday.");
+        when(history.getCreatedAt()).thenReturn(Instant.parse("2026-12-30T10:15:00Z"));
+        when(messageRepository
+                .findAllByConversation_IdAndModerationHiddenFalseOrderByCreatedAtAscIdAsc(conversationId))
+                .thenReturn(List.of(history));
+
+        List<MessageResponse> archivedUserMessages = messageService.getMessages(conversationId, requesterId);
+        List<MessageResponse> otherUserMessages = messageService.getMessages(conversationId, otherUserId);
+
+        assertEquals(1, archivedUserMessages.size());
+        assertEquals("Delivery confirmed for Friday.", archivedUserMessages.get(0).content());
+        assertEquals(1, otherUserMessages.size());
+        assertEquals("Delivery confirmed for Friday.", otherUserMessages.get(0).content());
+        verify(participantRepository).existsByConversation_IdAndUserId(conversationId, requesterId);
+        verify(participantRepository).existsByConversation_IdAndUserId(conversationId, otherUserId);
+    }
+
+    @Test
     void shouldRejectRetrievingMessagesWhenUserIsNotParticipant() {
         UUID conversationId = UUID.randomUUID();
         UUID requesterId = UUID.randomUUID();
