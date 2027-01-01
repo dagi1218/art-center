@@ -20,7 +20,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -51,13 +53,23 @@ class PrivacyIntegrationTest {
         createActiveUser(email, "BUYER");
         Cookie accessCookie = login(email).getResponse().getCookie("artcenter_access");
 
+        mockMvc.perform(patch("/api/v1/notifications/preferences")
+                        .cookie(accessCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categories":[{"category":"AUCTIONS","inAppEnabled":false,"emailEnabled":false}]}
+                                """))
+                .andExpect(status().isOk());
+
         mockMvc.perform(get("/api/v1/privacy/me"))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/v1/privacy/me").cookie(accessCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.account.email").value(email))
-                .andExpect(jsonPath("$.account.firstName").value("Abebe"));
+                .andExpect(jsonPath("$.account.firstName").value("Abebe"))
+                .andExpect(jsonPath("$.notificationPreferences[0].category").value("AUCTIONS"))
+                .andExpect(jsonPath("$.notificationPreferences[0].emailEnabled").value("false"));
 
         mockMvc.perform(post("/api/v1/privacy/export")
                         .cookie(accessCookie)
@@ -74,6 +86,8 @@ class PrivacyIntegrationTest {
                 .andExpect(jsonPath("$.requestType").value("EXPORT"))
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.exportBundle.account.email").value(email))
+                .andExpect(jsonPath("$.exportBundle.notificationPreferences[0].category").value("AUCTIONS"))
+                .andExpect(jsonPath("$.exportBundle.notificationPreferences[0].emailEnabled").value("false"))
                 .andReturn();
 
         String requestId = com.jayway.jsonpath.JsonPath.read(export.getResponse().getContentAsString(), "$.id");
@@ -154,6 +168,7 @@ class PrivacyIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals("ANONYMIZED", anonymized.getAccountStatus());
         org.junit.jupiter.api.Assertions.assertEquals("Deleted", anonymized.getFirstName());
         org.junit.jupiter.api.Assertions.assertNull(anonymized.getPhoneNumber());
+        assertThat(commissionRequestRepository.findById(commission.getId())).isPresent();
     }
 
     private MvcResult login(String email) throws Exception {

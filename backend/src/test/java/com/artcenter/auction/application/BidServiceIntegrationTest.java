@@ -8,8 +8,12 @@ import com.artcenter.auction.domain.BidStatus;
 import com.artcenter.auction.api.BuyNowResponse;
 import com.artcenter.auction.domain.AuctionOutcome;
 import com.artcenter.auction.domain.AuctionStatus;
+import com.artcenter.auction.domain.Bid;
 import com.artcenter.auction.infrastructure.AuctionRepository;
 import com.artcenter.auction.infrastructure.BidRepository;
+import com.artcenter.communication.domain.Notification;
+import com.artcenter.communication.infrastructure.NotificationAuditRepository;
+import com.artcenter.communication.infrastructure.NotificationRepository;
 import com.artcenter.common.exception.DomainException;
 import com.artcenter.common.idempotency.application.IdempotencyResult;
 import com.artcenter.identity.application.AuthenticatedUserSummary;
@@ -40,6 +44,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,6 +77,9 @@ class BidServiceIntegrationTest {
     private BuyNowService buyNowService;
 
     @Autowired
+    private AuctionOutcomeService auctionOutcomeService;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -82,6 +90,12 @@ class BidServiceIntegrationTest {
 
     @Autowired
     private AuctionRepository auctionRepository;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
+
+    @Autowired
+    private NotificationAuditRepository notificationAuditRepository;
 
     @MockitoBean
     private CurrentUserPort currentUserPort;
@@ -96,6 +110,7 @@ class BidServiceIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        jdbcTemplate.update("DELETE FROM notifications");
         jdbcTemplate.update("DELETE FROM auction_bids");
         jdbcTemplate.update("DELETE FROM idempotency_keys");
         jdbcTemplate.update("DELETE FROM auctions");
@@ -218,6 +233,38 @@ class BidServiceIntegrationTest {
                 Integer.class, auctionId);
 
         assertThat(count).isEqualTo(1);
+    }
+
+    @Test
+    void closingAuctionDispatchesWinnerAndOutbidNotificationsWithAuditTrace() {
+        bidRepository.saveAndFlush(Bid.create(auctionId, buyerOneId, new BigDecimal("1500")));
+        bidRepository.saveAndFlush(Bid.create(auctionId, buyerTwoId, new BigDecimal("1400")));
+
+        assertThat(auctionOutcomeService.finalizeExpiredAuction(
+                auctionId,
+                Instant.now().plusSeconds(7200)
+        )).isTrue();
+
+        List<Notification> allNotices = notificationRepository.findAll();
+        assertThat(allNotices)
+                .filteredOn(notification -> notification.getSourceEventType().equals("AUCTION_WINNER"))
+                .singleElement()
+                .satisfies(notification -> {
+                    assertThat(notification.getRecipientId()).isEqualTo(buyerOneId);
+                    assertThat(notification.isMandatory()).isTrue();
+                });
+        assertThat(allNotices)
+                .filteredOn(notification -> notification.getSourceEventType().equals("AUCTION_OUTBID"))
+                .singleElement()
+                .satisfies(notification -> assertThat(notification.getRecipientId()).isEqualTo(buyerTwoId));
+        assertThat(allNotices)
+                .allSatisfy(notification -> assertThat(notificationAuditRepository
+                        .findAll()
+                        .stream()
+                        .anyMatch(audit -> audit.getNotificationId().equals(notification.getId())))
+                        .isTrue());
+        assertThat(auctionRepository.findById(auctionId).orElseThrow().getOutcome())
+                .isEqualTo(AuctionOutcome.BID_WON);
     }
 
     @Test

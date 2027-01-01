@@ -1,6 +1,19 @@
 package com.artcenter.communication.application;
 
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.artwork.domain.Artwork;
+import com.artcenter.artwork.domain.ArtworkReviewStatus;
+import com.artcenter.artwork.domain.ArtworkSubmission;
+import com.artcenter.artwork.domain.ArtworkSubmissionType;
+import com.artcenter.artwork.domain.Visibility;
+import com.artcenter.artwork.infrastructure.ArtworkRepository;
+import com.artcenter.artwork.infrastructure.ArtworkSubmissionRepository;
+import com.artcenter.auction.domain.Auction;
+import com.artcenter.auction.domain.AuctionStatus;
+import com.artcenter.auction.domain.Bid;
+import com.artcenter.auction.domain.BidStatus;
+import com.artcenter.auction.infrastructure.AuctionRepository;
+import com.artcenter.auction.infrastructure.BidRepository;
 import com.artcenter.communication.api.NotificationItemResponse;
 import com.artcenter.communication.api.NotificationPageResponse;
 import com.artcenter.communication.domain.Notification;
@@ -8,6 +21,7 @@ import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.communication.infrastructure.NotificationRepository;
 import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +33,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +55,21 @@ class NotificationInboxServiceTest {
 
     @Autowired
     private UserAccountRepository userAccountRepository;
+
+    @Autowired
+    private ArtworkRepository artworkRepository;
+
+    @Autowired
+    private ArtworkSubmissionRepository artworkSubmissionRepository;
+
+    @Autowired
+    private AuctionRepository auctionRepository;
+
+    @Autowired
+    private BidRepository bidRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @AfterEach
     void clearSecurityContext() {
@@ -148,5 +181,99 @@ class NotificationInboxServiceTest {
         assertThat(inboxService.getInbox(null, null, false, 0, 20).totalElements()).isZero();
         assertThat(notificationRepository.findById(securityNotice.getId())).isPresent();
         assertThat(notificationRepository.findById(securityNotice.getId()).get().isDeleted()).isTrue();
+    }
+
+    @Test
+    void inboxActionsChangeOnlyNotificationStateAndPreserveAuctionAndBidRecords() {
+        UserAccount owner = createUser("auction-owner");
+        Artwork artwork = artworkRepository.saveAndFlush(Artwork.createDraft(
+                UUID.randomUUID(),
+                owner.getId(),
+                "Artist",
+                "Inbox business-record work",
+                "Oil",
+                "10 x 10 cm",
+                2024,
+                LocalDate.of(2024, 1, 1),
+                new BigDecimal("100"),
+                "Painting",
+                "Inbox business-record work",
+                "/image.jpg",
+                true,
+                Set.of("inbox")
+        ));
+        ArtworkSubmission submission = artworkSubmissionRepository.saveAndFlush(new ArtworkSubmission(
+                UUID.randomUUID(),
+                artwork.getId(),
+                owner.getId(),
+                ArtworkSubmissionType.AUCTION,
+                "auction-request",
+                "Review the artwork for auction."
+        ));
+        Instant now = Instant.now();
+        Auction auction = auctionRepository.saveAndFlush(Auction.create(
+                UUID.randomUUID(),
+                artwork.getId(),
+                owner.getId(),
+                new BigDecimal("100"),
+                null,
+                null,
+                new BigDecimal("5"),
+                now.minusSeconds(60),
+                now.plusSeconds(3600)
+        ));
+        Bid bid = bidRepository.saveAndFlush(Bid.create(
+                auction.getId(),
+                owner.getId(),
+                new BigDecimal("125")
+        ));
+        Notification notification = saveNotification(owner, NotificationCategory.AUCTIONS, "Auction update");
+        authenticateAs(owner);
+
+        inboxService.markRead(notification.getId());
+        assertBusinessRecordsUnchanged(auction.getId(), bid.getId());
+        assertSubmissionUnchanged(submission.getId());
+
+        inboxService.archive(notification.getId());
+        assertBusinessRecordsUnchanged(auction.getId(), bid.getId());
+        assertSubmissionUnchanged(submission.getId());
+
+        inboxService.unarchive(notification.getId());
+        assertBusinessRecordsUnchanged(auction.getId(), bid.getId());
+        assertSubmissionUnchanged(submission.getId());
+
+        inboxService.deleteNotification(notification.getId());
+        assertBusinessRecordsUnchanged(auction.getId(), bid.getId());
+        assertSubmissionUnchanged(submission.getId());
+        assertThat(notificationRepository.findById(notification.getId()))
+                .hasValueSatisfying(saved -> {
+                    assertThat(saved.isRead()).isTrue();
+                    assertThat(saved.isArchived()).isFalse();
+                    assertThat(saved.isDeleted()).isTrue();
+                });
+    }
+
+    private void assertBusinessRecordsUnchanged(UUID auctionId, UUID bidId) {
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(auctionRepository.findById(auctionId))
+                .hasValueSatisfying(saved -> {
+                    assertThat(saved.getStatus()).isEqualTo(AuctionStatus.PENDING_REVIEW);
+                    assertThat(saved.getStartingPrice()).isEqualByComparingTo("100.00");
+                });
+        assertThat(bidRepository.findById(bidId))
+                .hasValueSatisfying(saved -> {
+                    assertThat(saved.getStatus()).isEqualTo(BidStatus.ACTIVE);
+                    assertThat(saved.getAmount()).isEqualByComparingTo("125.00");
+                });
+    }
+
+    private void assertSubmissionUnchanged(UUID submissionId) {
+        assertThat(artworkSubmissionRepository.findById(submissionId))
+                .hasValueSatisfying(saved -> {
+                    assertThat(saved.getStatus()).isEqualTo(ArtworkReviewStatus.PENDING);
+                    assertThat(saved.getTargetReference()).isEqualTo("auction-request");
+                    assertThat(saved.getDetails()).isEqualTo("Review the artwork for auction.");
+                });
     }
 }

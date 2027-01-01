@@ -2,7 +2,9 @@ package com.artcenter.communication.application;
 
 import com.artcenter.communication.api.NotificationPreferenceUpdate;
 import com.artcenter.communication.api.NotificationPreferencesRequest;
+import com.artcenter.auction.application.AuctionLifecycleEvent;
 import com.artcenter.common.exception.DomainException;
+import com.artcenter.common.ports.EmailMessage;
 import com.artcenter.communication.domain.Notification;
 import com.artcenter.communication.domain.NotificationCategory;
 import com.artcenter.communication.domain.NotificationEmailAttempt;
@@ -13,6 +15,7 @@ import com.artcenter.communication.infrastructure.NotificationEmailAttemptReposi
 import com.artcenter.communication.infrastructure.NotificationEmailDeliveryRepository;
 import com.artcenter.communication.infrastructure.NotificationPreferenceRepository;
 import com.artcenter.communication.infrastructure.NotificationRepository;
+import com.artcenter.exhibition.application.ExhibitionLifecycleEvent;
 import com.artcenter.common.ports.EmailDeliveryResult;
 import com.artcenter.identity.domain.UserAccount;
 import com.artcenter.identity.infrastructure.UserAccountRepository;
@@ -25,7 +28,9 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.mockito.ArgumentCaptor;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -35,6 +40,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = {
@@ -55,6 +61,9 @@ class NotificationDeliveryIntegrationTest {
 
     @Autowired
     private NotificationInboxService inboxService;
+
+    @Autowired
+    private PlatformNotificationEventListener lifecycleListener;
 
     @Autowired
     private NotificationRepository notificationRepository;
@@ -174,12 +183,29 @@ class NotificationDeliveryIntegrationTest {
         UserAccount optedOut = createUser("optout", true);
         authenticateAs(optedOut);
         preferencesService.updatePreferences(new NotificationPreferencesRequest(List.of(
-                new NotificationPreferenceUpdate(NotificationCategory.AUCTIONS, true, false)
+                new NotificationPreferenceUpdate(NotificationCategory.AUCTIONS, false, false)
         )));
         Notification optedOutNotice = generate(optedOut, NotificationCategory.AUCTIONS);
 
         assertThat(notificationRepository.findById(optedOutNotice.getId())).isPresent();
         assertThat(deliveryRepository.findByNotificationId(optedOutNotice.getId())).isEmpty();
+        assertThat(inboxService.getInbox(null, null, false, 0, 20).items())
+                .noneMatch(item -> item.id().equals(optedOutNotice.getId()));
+    }
+
+    @Test
+    void everyNotificationCategoryCreatesAnInboxRecordAndEmailDelivery() {
+        UserAccount recipient = createUser("all-channel-categories", true);
+        authenticateAs(recipient);
+
+        for (NotificationCategory category : NotificationCategory.values()) {
+            Notification notification = generate(recipient, category);
+            assertThat(notificationRepository.findById(notification.getId())).isPresent();
+            assertThat(deliveryRepository.findByNotificationId(notification.getId())).isPresent();
+        }
+
+        assertThat(inboxService.getInbox(null, null, false, 0, 20).items())
+                .hasSize(NotificationCategory.values().length);
     }
 
     @Test
@@ -213,6 +239,66 @@ class NotificationDeliveryIntegrationTest {
                 .extracting(item -> item.category())
                 .contains("AUCTIONS");
         assertThat(notification.isMandatory()).isTrue();
+    }
+
+    @Test
+    void renderedLifecycleEmailsDoNotExposeBidderOrPrivateExhibitionDetails() {
+        UserAccount recipient = createUser("rendered-lifecycle", true);
+        UUID bidderId = UUID.randomUUID();
+        UUID auctionId = UUID.randomUUID();
+        UUID auctionEventId = UUID.randomUUID();
+        lifecycleListener.onAuctionLifecycle(new AuctionLifecycleEvent(
+                auctionEventId,
+                auctionId,
+                LifecycleNotificationType.AUCTION_OUTBID,
+                Instant.parse("2026-12-31T10:15:30Z"),
+                "rendered-auction-event",
+                recipient.getId(),
+                null
+        ));
+        Notification auctionNotice = notificationRepository
+                .findAllByRecipientIdAndDeletedAtIsNullOrderByCreatedAtDesc(recipient.getId())
+                .stream()
+                .filter(notification -> notification.getSourceEventId().equals(auctionEventId.toString()))
+                .findFirst()
+                .orElseThrow();
+        when(emailSender.deliver(any())).thenReturn(EmailDeliveryResult.success("smtp"));
+        emailDeliveryService.process(deliveryFor(auctionNotice).getId());
+
+        UUID exhibitionId = UUID.randomUUID();
+        UUID exhibitionEventId = UUID.randomUUID();
+        lifecycleListener.onExhibitionLifecycle(new ExhibitionLifecycleEvent(
+                exhibitionEventId,
+                exhibitionId,
+                LifecycleNotificationType.SELECTION_REJECTED,
+                List.of(recipient.getId()),
+                Instant.parse("2026-12-31T10:15:30Z"),
+                "rendered-exhibition-event"
+        ));
+        Notification exhibitionNotice = notificationRepository
+                .findAllByRecipientIdAndDeletedAtIsNullOrderByCreatedAtDesc(recipient.getId())
+                .stream()
+                .filter(notification -> notification.getSourceEventId().equals(exhibitionEventId.toString()))
+                .findFirst()
+                .orElseThrow();
+        emailDeliveryService.process(deliveryFor(exhibitionNotice).getId());
+
+        ArgumentCaptor<EmailMessage> messages = ArgumentCaptor.forClass(EmailMessage.class);
+        verify(emailSender, org.mockito.Mockito.times(2)).deliver(messages.capture());
+        String auctionRendered = messages.getAllValues().get(0).subject()
+                + messages.getAllValues().get(0).textBody()
+                + messages.getAllValues().get(0).htmlBody();
+        String exhibitionRendered = messages.getAllValues().get(1).subject()
+                + messages.getAllValues().get(1).textBody()
+                + messages.getAllValues().get(1).htmlBody();
+
+        assertThat(auctionRendered)
+                .contains("Bidder identities are not shared")
+                .doesNotContain(bidderId.toString(), recipient.getId().toString(), auctionId.toString());
+        assertThat(exhibitionRendered)
+                .contains("Application update")
+                .doesNotContain(exhibitionId.toString(), exhibitionEventId.toString(),
+                        "draft", "curator", "private", "reviewer");
     }
 
     @Test
