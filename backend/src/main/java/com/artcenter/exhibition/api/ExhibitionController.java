@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/exhibitions")
@@ -33,6 +34,28 @@ public class ExhibitionController {
     public ExhibitionPageResponse browse(@RequestParam(defaultValue = "0") int page,
                                          @RequestParam(defaultValue = "20") int size) {
         return service.browse(page, size);
+    }
+
+    @GetMapping("/favorites")
+    public List<UUID> favorites() { return service.favorites(); }
+
+    @GetMapping("/{exhibitionId}/artworks")
+    public List<UUID> participatingArtworks(@PathVariable UUID exhibitionId) {
+        return service.participatingArtworkIds(exhibitionId);
+    }
+
+    @PutMapping("/{exhibitionId}/favorite")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void favorite(@PathVariable UUID exhibitionId) { service.favorite(exhibitionId); }
+
+    @DeleteMapping("/{exhibitionId}/favorite")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unfavorite(@PathVariable UUID exhibitionId) { service.unfavorite(exhibitionId); }
+
+    @PostMapping("/{exhibitionId}/artworks/{artworkId}/interest")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void expressPurchaseInterest(@PathVariable UUID exhibitionId, @PathVariable UUID artworkId) {
+        service.expressPurchaseInterest(exhibitionId, artworkId);
     }
 
     @PostMapping("/{exhibitionId}/lifecycle")

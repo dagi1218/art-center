@@ -2394,6 +2394,80 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /exhibitions/favorites:
+    get:
+      summary: List the authenticated visitor's exhibition favorites (ART-61)
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      responses:
+        "200":
+          description: Favorited exhibition IDs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string, format: uuid }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /exhibitions/{exhibitionId}/favorite:
+    put:
+      summary: Favorite an accessible exhibition (ART-61)
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+      responses:
+        "204": { description: Favorite recorded idempotently }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Remove an exhibition favorite (ART-61)
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+      responses:
+        "204": { description: Favorite removed idempotently }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /exhibitions/{exhibitionId}/artworks:
+    get:
+      summary: List accepted artwork IDs in an accessible exhibition (ART-61)
+      tags: [Exhibitions]
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+      responses:
+        "200":
+          description: Accepted exhibition artworks in wall-slot order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string, format: uuid }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /exhibitions/{exhibitionId}/artworks/{artworkId}/interest:
+    post:
+      summary: Express non-binding purchase interest in participating artwork (ART-61)
+      description: Records an engagement signal only; it creates no reservation, agreement, or transaction.
+      tags: [Exhibitions]
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ExhibitionId"
+        - name: artworkId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201": { description: Interest recorded idempotently without a commercial commitment }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /exhibitions/{exhibitionId}/room:
     get:
       summary: Retrieve curated artworks and slot coordinates for 2D/3D exhibition rooms (ART-63)

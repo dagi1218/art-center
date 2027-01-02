@@ -103,6 +103,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/artists/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artists/*/reviews").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/curators/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/exhibitions/favorites").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/exhibitions", "/api/v1/exhibitions/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artworks/mine", "/api/v1/artworks/submissions/**", "/api/v1/artworks/sensitive-changes/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/artworks/*/media/*").permitAll()
