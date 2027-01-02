@@ -148,6 +148,24 @@ class ArtworkCreationIntegrationTest {
     }
 
     @Test
+    void approvedArtistPublishesWithoutAnAdministrativeApprovalStep() throws Exception {
+        UserAccount artist = createArtist();
+        UUID artworkId = createdId(postAs(artist, validBody()));
+
+        mockMvc.perform(post(URL + "/" + artworkId + "/publish")
+                        .with(user(artist.getEmail()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"visibility\":\"PUBLIC\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lifecycleState").value("PUBLISHED"))
+                .andExpect(jsonPath("$.visibility").value("PUBLIC"));
+
+        Artwork published = reload(artworkId);
+        assertThat(published.getLifecycleState()).isEqualTo(LifecycleState.PUBLISHED);
+        assertThat(published.getVisibility()).isEqualTo(Visibility.PUBLIC);
+    }
+
+    @Test
     void userWithoutArtistRoleGets403AndNothingIsPersisted() throws Exception {
         UserAccount buyer = createUser();
         long before = artworkRepository.count();
